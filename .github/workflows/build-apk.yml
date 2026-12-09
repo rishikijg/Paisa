@@ -12,31 +12,50 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Extract Android project
         run: |
           unzip -q PaisaPremium-GitHub-APK-Project.zip -d extracted
-          PROJECT=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -1)
-          echo "PROJECT=$PROJECT" >> $GITHUB_ENV
+          PROJECT=$(find extracted -name settings.gradle.kts -print -quit | xargs dirname)
+          if [ -z "$PROJECT" ]; then
+            echo "Android project not found in ZIP"
+            exit 1
+          fi
+          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT"
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
       - name: Build APK
-        run: gradle --no-daemon -p "$PROJECT" :app:assembleDebug
+        run: |
+          gradle --no-daemon -p "$PROJECT" :app:assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Prepare APK
+        run: |
+          mkdir -p output
+          cp "$PROJECT/app/build/outputs/apk/debug/app-debug.apk" \
+             output/Paisa-Premium.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: Paisa-Premium-APK
-          path: extracted/**/app/build/outputs/apk/debug/app-debug.apk
+          path: output/Paisa-Premium.apk
           if-no-files-found: error
+          retention-days: 30
