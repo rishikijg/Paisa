@@ -1,0 +1,26 @@
+name: Unpack project ZIP
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and commit
+        run: |
+          set -e
+          mkdir /tmp/x
+          unzip -q PaisaPremium-GitHub-APK-Project.zip -d /tmp/x
+          cd /tmp/x
+          if [ "$(ls -A | wc -l)" = "1" ] && [ -d "$(ls -A | head -n1)" ]; then
+            cd "$(ls -A | head -n1)"
+          fi
+          rsync -a --exclude='.git' --exclude='.github' ./ "$GITHUB_WORKSPACE/"
+          cd "$GITHUB_WORKSPACE"
+          find . -path ./.git -prune -o -type f -print | sort | head -200
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Unpack project source from ZIP" || echo "Nothing to commit"
+          git push
