@@ -28,6 +28,35 @@ jobs:
           echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
           echo "Found project: $PROJECT"
 
+          
+      - name: Fix Java and Kotlin compatibility
+        run: |
+          python3 - "$PROJECT/app/build.gradle.kts" <<'PY'
+          from pathlib import Path
+          import sys
+
+          p = Path(sys.argv[1])
+          s = p.read_text()
+
+          needle = "    buildFeatures { compose = true }"
+
+          replacement = """    compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+              buildFeatures { compose = true }"""
+
+          if needle not in s:
+              raise SystemExit("Could not find buildFeatures in app/build.gradle.kts")
+
+          p.write_text(s.replace(needle, replacement, 1))
+          print("Java and Kotlin targets aligned to 17")
+          PY
+          
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
