@@ -29,6 +29,30 @@ jobs:
           echo "Found project: $PROJECT"
 
           
+      - name: Fix Material 3 experimental API
+        run: |
+          python3 - "$PROJECT/app/src/main/java/com/paisa/premium/MainActivity.kt" <<'PY'
+          from pathlib import Path
+          import sys
+
+          p = Path(sys.argv[1])
+          s = p.read_text()
+
+          needle = "@Composable\nfun TransactionDialog("
+          replacement = (
+              "@OptIn(ExperimentalMaterial3Api::class)\n"
+              "@Composable\nfun TransactionDialog("
+          )
+
+          if needle not in s:
+              raise SystemExit("TransactionDialog declaration not found")
+
+          p.write_text(s.replace(needle, replacement, 1))
+          print("Material 3 API opt-in applied successfully")
+          PY
+          
+
+          
       - name: Fix Java and Kotlin compatibility
         run: |
           python3 - "$PROJECT/app/build.gradle.kts" <<'PY'
