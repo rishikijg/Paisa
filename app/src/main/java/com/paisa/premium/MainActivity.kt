@@ -159,8 +159,8 @@ fun PaisaApp(vm: PaisaViewModel) {
             when(page) {
                 0 -> AccountsPage(accounts, tx, Modifier.padding(pad), onEditAccount = { editingAccount = it }, onArchiveAccount = { archivingAccount = it })
                 1 -> ActivityPage(tx, accounts, vm, onEdit = { editingTransaction = it }, snackbarHostState = snackbarHostState, modifier = Modifier.padding(pad))
-                2 -> ExpensePlansPage(rules, planned, accounts, vm::addRule, vm::updateRule, vm::deleteRule, vm::addPlannedExpense, vm::updatePlannedExpense, vm::deletePlannedExpense, Modifier.padding(pad))
-                else -> CategoriesPage(categories, vm::addCategory, vm::archiveCategory, Modifier.padding(pad))
+                2 -> ExpensePlansPage(rules, planned, accounts, { vm.addRule(it) }, { vm.updateRule(it) }, { vm.deleteRule(it) }, { vm.addPlannedExpense(it) }, { vm.updatePlannedExpense(it) }, { vm.deletePlannedExpense(it) }, Modifier.padding(pad))
+                else -> CategoriesPage(categories, { vm.addCategory(it) }, { vm.archiveCategory(it) }, Modifier.padding(pad))
             }
         }
         if(addTx) TransactionDialog(accounts, {addTx=false}) { a,t,v,c,cat,n -> vm.addTransaction(a,t,v,c,cat,n); addTx=false }
