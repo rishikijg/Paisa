@@ -131,18 +131,31 @@ fun PaisaApp(vm: PaisaViewModel) {
 
 @Composable
 fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier) {
-    val totalBalance = accounts.sumOf { a ->
-        a.openingBalanceMinor + tx.filter { it.accountId == a.id }.sumOf {
-            when (it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
+    // Never add monetary amounts across currencies: keep every dashboard total currency-specific.
+    val balancesByCurrency = accounts.groupBy { it.currency }.mapValues { (_, currencyAccounts) ->
+        currencyAccounts.sumOf { account ->
+            account.openingBalanceMinor + tx.filter { it.accountId == account.id }.sumOf {
+                when (it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
+            }
         }
-    }
-    val totalSpent = tx.filter { it.type == "EXPENSE" }.sumOf { it.amountMinor }
+    }.toSortedMap()
+    val spentByCurrency = tx.filter { it.type == "EXPENSE" }
+        .groupBy { it.currency }
+        .mapValues { (_, expenses) -> expenses.sumOf { it.amountMinor } }
+        .toSortedMap()
+
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item {
             Card(shape=RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF123B2D))) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement=Arrangement.spacedBy(9.dp)) {
-                    Text("TOTAL BALANCE", style=MaterialTheme.typography.labelMedium, color=androidx.compose.ui.graphics.Color(0xFFB4E9D2), letterSpacing=1.5.sp)
-                    Text(formatMoney(totalBalance, accounts.firstOrNull()?.currency ?: "INR"), style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.ExtraBold, color=androidx.compose.ui.graphics.Color.White)
+                    Text("TOTAL BALANCE BY CURRENCY", style=MaterialTheme.typography.labelMedium, color=androidx.compose.ui.graphics.Color(0xFFB4E9D2), letterSpacing=1.5.sp)
+                    if (balancesByCurrency.isEmpty()) {
+                        Text(formatMoney(0L, "INR"), style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.ExtraBold, color=androidx.compose.ui.graphics.Color.White)
+                    } else {
+                        balancesByCurrency.forEach { (currency, balance) ->
+                            Text(formatMoney(balance, currency), style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.ExtraBold, color=androidx.compose.ui.graphics.Color.White)
+                        }
+                    }
                     Text("${accounts.size} accounts connected", color=androidx.compose.ui.graphics.Color(0xFFB4E9D2), style=MaterialTheme.typography.bodySmall)
                 }
             }
@@ -151,8 +164,14 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        Text("TOTAL SPENT", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatMoney(totalSpent, "INR"), fontWeight=FontWeight.Bold, color=androidx.compose.ui.graphics.Color(0xFFFF8A80))
+                        Text("TOTAL SPENT BY CURRENCY", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (spentByCurrency.isEmpty()) {
+                            Text(formatMoney(0L, "INR"), fontWeight=FontWeight.Bold, color=androidx.compose.ui.graphics.Color(0xFFFF8A80))
+                        } else {
+                            spentByCurrency.forEach { (currency, spent) ->
+                                Text(formatMoney(spent, currency), fontWeight=FontWeight.Bold, color=androidx.compose.ui.graphics.Color(0xFFFF8A80))
+                            }
+                        }
                     }
                 }
                 Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
