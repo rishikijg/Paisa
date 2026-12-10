@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -86,18 +87,29 @@ fun PaisaApp(vm: PaisaViewModel) {
     var addTx by remember { mutableStateOf(false) }
     var addAcc by remember { mutableStateOf(false) }
 
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF176B55),
-        secondary = androidx.compose.ui.graphics.Color(0xFFB6DCCB),
-        background = androidx.compose.ui.graphics.Color(0xFFF5F8F6)
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF20C997),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF06251B),
+        secondary = androidx.compose.ui.graphics.Color(0xFF83E6C2),
+        background = androidx.compose.ui.graphics.Color(0xFF080C0A),
+        surface = androidx.compose.ui.graphics.Color(0xFF111916),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1B2822),
+        onBackground = androidx.compose.ui.graphics.Color(0xFFEAF5EF),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFEAF5EF),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAAC0B5)
     )) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = { TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                ),
                 title = { Column {
-                    Text("Paisa Premium", fontWeight=FontWeight.Bold)
-                    Text("Your money, clearly organised", style=MaterialTheme.typography.labelSmall)
+                    Text("PAISA", fontWeight=FontWeight.ExtraBold, letterSpacing=2.sp)
+                    Text("YOUR MONEY, IN CONTROL", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                 } },
-                actions = { IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account") } }
+                actions = { IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account", tint=MaterialTheme.colorScheme.primary) } }
             ) },
             floatingActionButton = { FloatingActionButton(onClick={addTx=true}) { Icon(Icons.Default.Add, "Add transaction") } },
             bottomBar = { NavigationBar {
@@ -119,28 +131,58 @@ fun PaisaApp(vm: PaisaViewModel) {
 
 @Composable
 fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    val totalBalance = accounts.sumOf { a ->
+        a.openingBalanceMinor + tx.filter { it.accountId == a.id }.sumOf {
+            when (it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
+        }
+    }
+    val totalSpent = tx.filter { it.type == "EXPENSE" }.sumOf { it.amountMinor }
+    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item {
-            Card(shape=RoundedCornerShape(22.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primary)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("Your accounts", color=MaterialTheme.colorScheme.onPrimary)
-                    Text("${accounts.size} active accounts", style=MaterialTheme.typography.headlineMedium, color=MaterialTheme.colorScheme.onPrimary, fontWeight=FontWeight.Bold)
-                    Text("Pocket money budget: ₹3,000 / month", color=MaterialTheme.colorScheme.onPrimary)
+            Card(shape=RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF123B2D))) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Text("TOTAL BALANCE", style=MaterialTheme.typography.labelMedium, color=androidx.compose.ui.graphics.Color(0xFFB4E9D2), letterSpacing=1.5.sp)
+                    Text(formatMoney(totalBalance, accounts.firstOrNull()?.currency ?: "INR"), style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.ExtraBold, color=androidx.compose.ui.graphics.Color.White)
+                    Text("${accounts.size} accounts connected", color=androidx.compose.ui.graphics.Color(0xFFB4E9D2), style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text("TOTAL SPENT", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatMoney(totalSpent, "INR"), fontWeight=FontWeight.Bold, color=androidx.compose.ui.graphics.Color(0xFFFF8A80))
+                    }
+                }
+                Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text("MONTHLY BUDGET", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("₹3,000", fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        item { Text("MY ACCOUNTS", style=MaterialTheme.typography.labelLarge, color=MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing=1.3.sp) }
         items(accounts) { a ->
             val balance = a.openingBalanceMinor + tx.filter { it.accountId==a.id }.sumOf {
                 when(it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
             }
-            Card { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
-                Text(a.emoji, style=MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text(a.name, fontWeight=FontWeight.SemiBold); Text(a.currency, style=MaterialTheme.typography.labelSmall) }
-                Text(formatMoney(balance, a.currency), fontWeight=FontWeight.Bold)
-            } }
+            Card(shape=RoundedCornerShape(20.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Surface(shape=RoundedCornerShape(14.dp), color=MaterialTheme.colorScheme.surfaceVariant) {
+                        Box(Modifier.size(46.dp), contentAlignment=Alignment.Center) { Text(a.emoji, style=MaterialTheme.typography.headlineSmall) }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, fontWeight=FontWeight.SemiBold)
+                        Text(a.currency, style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(formatMoney(balance, a.currency), fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.primary)
+                }
+            }
         }
-        item { Text("Add accounts with the wallet icon above. Side income is kept in its own account.", style=MaterialTheme.typography.bodySmall) }
+        item { Text("Add accounts with the wallet icon above.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
