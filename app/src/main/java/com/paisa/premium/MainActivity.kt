@@ -299,8 +299,10 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
 }
 
 @Composable
-fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm: PaisaViewModel, onEdit: (TransactionEntity) -> Unit, modifier: Modifier = Modifier) {
+fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm: PaisaViewModel, onEdit: (TransactionEntity) -> Unit, snackbarHostState: SnackbarHostState, modifier: Modifier = Modifier) {
     var filter by remember { mutableStateOf("ALL") }
+    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    val scope = rememberCoroutineScope()
     val filtered = tx.filter { filter == "ALL" || it.type == filter }
         .sortedByDescending { it.occurredAt }
     val totals = filtered.filter { it.type == "EXPENSE" }
@@ -390,7 +392,7 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
                                 TextButton(onClick = { onEdit(t) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                                     Text("Edit", style = MaterialTheme.typography.labelSmall)
                                 }
-                                TextButton(onClick = { vm.deleteTransaction(t.id) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                TextButton(onClick = { pendingDelete = t }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                                     Text("Delete", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
@@ -399,6 +401,26 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
                 }
             }
         }
+    }
+    pendingDelete?.let { transaction ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete transaction?") },
+            text = { Text("This removes the selected transaction. You can undo it immediately afterward.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = transaction
+                    pendingDelete = null
+                    vm.deleteTransaction(deleted) {
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(message = "Transaction deleted", actionLabel = "UNDO", withDismissAction = true)
+                            if (result == SnackbarResult.ActionPerformed) vm.undoDelete(deleted)
+                        }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
     }
 }
 
