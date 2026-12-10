@@ -358,7 +358,7 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
             item { Text("TRANSACTION HISTORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.2.sp) }
             items(filtered, key = { it.id }) { t ->
                 val account = accounts.firstOrNull { it.id == t.accountId }
-                val isExpense = t.type == "EXPENSE" || t.type == "TRANSFER_OUT"
+                val isExpense = t.type == "EXPENSE" || t.type == "TRANSFER_OUT" || t.type == "TRANSFER_OUT"
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
