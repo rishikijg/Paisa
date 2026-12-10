@@ -76,6 +76,7 @@ class PaisaViewModel(private val dao: PaisaDao) : ViewModel() {
     fun addTransaction(accountId: Long, type: String, amount: Double, currency: String, category: String, note: String) = viewModelScope.launch {
         if (amount > 0) dao.addTransaction(TransactionEntity(accountId=accountId, type=type, amountMinor=(amount*100).toLong(), currency=currency, category=category.ifBlank{"Other"}, note=note))
     }
+    fun updateTransaction(transaction: TransactionEntity) = viewModelScope.launch { dao.updateTransaction(transaction) }
     fun deleteTransaction(id: Long) = viewModelScope.launch { dao.deleteTransaction(id) }
 }
 
@@ -88,6 +89,7 @@ fun PaisaApp(vm: PaisaViewModel) {
     var page by remember { mutableIntStateOf(0) }
     var addTx by remember { mutableStateOf(false) }
     var addAcc by remember { mutableStateOf(false) }
+    var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF20C997),
@@ -122,12 +124,18 @@ fun PaisaApp(vm: PaisaViewModel) {
         ) { pad ->
             when(page) {
                 0 -> AccountsPage(accounts, tx, Modifier.padding(pad))
-                1 -> ActivityPage(tx, accounts, vm, Modifier.padding(pad))
+                1 -> ActivityPage(tx, accounts, vm, onEdit = { editingTransaction = it }, modifier = Modifier.padding(pad))
                 else -> PlansPage(rules, Modifier.padding(pad))
             }
         }
         if(addTx) TransactionDialog(accounts, {addTx=false}) { a,t,v,c,cat,n -> vm.addTransaction(a,t,v,c,cat,n); addTx=false }
         if(addAcc) AccountDialog({addAcc=false}) { n,e,c -> vm.addAccount(n,e,c); addAcc=false }
+        editingTransaction?.let { transaction ->
+            EditTransactionDialog(transaction, accounts, onDismiss = { editingTransaction = null }) { updated ->
+                vm.updateTransaction(updated)
+                editingTransaction = null
+            }
+        }
     }
 }
 
@@ -250,7 +258,7 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
 }
 
 @Composable
-fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm: PaisaViewModel, modifier: Modifier = Modifier) {
+fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm: PaisaViewModel, onEdit: (TransactionEntity) -> Unit, modifier: Modifier = Modifier) {
     var filter by remember { mutableStateOf("ALL") }
     val filtered = tx.filter { filter == "ALL" || it.type == filter }
         .sortedByDescending { it.occurredAt }
@@ -337,8 +345,13 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
                                 fontWeight = FontWeight.Bold,
                                 color = if (isExpense) androidx.compose.ui.graphics.Color(0xFFFF8A80) else MaterialTheme.colorScheme.primary
                             )
-                            TextButton(onClick = { vm.deleteTransaction(t.id) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                Text("Delete", style = MaterialTheme.typography.labelSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                TextButton(onClick = { onEdit(t) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                    Text("Edit", style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(onClick = { vm.deleteTransaction(t.id) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                    Text("Delete", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
@@ -428,6 +441,65 @@ fun PlansPage(rules: List<RecurringRuleEntity>, modifier: Modifier = Modifier) {
 
 fun formatTransactionDate(timestamp: Long): String =
     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(timestamp))
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditTransactionDialog(
+    transaction: TransactionEntity,
+    accounts: List<AccountEntity>,
+    onDismiss: () -> Unit,
+    onSave: (TransactionEntity) -> Unit
+) {
+    var selectedId by remember(transaction.id) { mutableLongStateOf(transaction.accountId) }
+    var type by remember(transaction.id) { mutableStateOf(transaction.type) }
+    var amount by remember(transaction.id) { mutableStateOf((transaction.amountMinor / 100.0).toString()) }
+    var category by remember(transaction.id) { mutableStateOf(transaction.category) }
+    var note by remember(transaction.id) { mutableStateOf(transaction.note) }
+    var menu by remember { mutableStateOf(false) }
+    val account = accounts.firstOrNull { it.id == selectedId }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit transaction") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExposedDropdownMenuBox(expanded = menu, onExpandedChange = { menu = !menu }) {
+                    OutlinedTextField(
+                        value = account?.let { "${it.emoji} ${it.name}" } ?: "Choose account",
+                        onValueChange = {}, readOnly = true, label = { Text("Account") },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        accounts.forEach { a ->
+                            DropdownMenuItem(text = { Text("${a.emoji} ${a.name}") }, onClick = { selectedId = a.id; menu = false })
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = type == "EXPENSE", onClick = { type = "EXPENSE" }, label = { Text("Expense") })
+                    FilterChip(selected = type == "INCOME", onClick = { type = "INCOME" }, label = { Text("Income") })
+                }
+                OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(category, { category = it }, label = { Text("Category") })
+                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") })
+                Text("Currency: ${account?.currency ?: transaction.currency}", style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = account != null && (amount.toDoubleOrNull() ?: 0.0) > 0, onClick = {
+                onSave(transaction.copy(
+                    accountId = selectedId,
+                    type = type,
+                    amountMinor = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong(),
+                    currency = account!!.currency,
+                    category = category.ifBlank { "Other" },
+                    note = note
+                ))
+            }) { Text("Save changes") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
