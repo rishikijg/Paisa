@@ -358,7 +358,7 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
             item { Text("TRANSACTION HISTORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.2.sp) }
             items(filtered, key = { it.id }) { t ->
                 val account = accounts.firstOrNull { it.id == t.accountId }
-                val isExpense = t.type == "EXPENSE"
+                val isExpense = t.type == "EXPENSE" || t.type == "TRANSFER_OUT"
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -388,14 +388,12 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
                                 fontWeight = FontWeight.Bold,
                                 color = if (isExpense) androidx.compose.ui.graphics.Color(0xFFFF8A80) else MaterialTheme.colorScheme.primary
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton(onClick = { onEdit(t) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                    Text("Edit", style = MaterialTheme.typography.labelSmall)
+                            if (t.transferGroupId == null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    TextButton(onClick = { onEdit(t) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Edit", style = MaterialTheme.typography.labelSmall) }
+                                    TextButton(onClick = { pendingDelete = t }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Delete", style = MaterialTheme.typography.labelSmall) }
                                 }
-                                TextButton(onClick = { pendingDelete = t }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                    Text("Delete", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
+                            } else { Text("Linked transfer", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
