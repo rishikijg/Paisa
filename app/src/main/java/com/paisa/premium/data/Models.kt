@@ -38,7 +38,7 @@ data class RecurringRuleEntity(
 @androidx.room.Database(
     entities = [AccountEntity::class, TransactionEntity::class, RecurringRuleEntity::class],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class PaisaDatabase : androidx.room.RoomDatabase() {
     abstract fun dao(): PaisaDao

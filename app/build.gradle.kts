@@ -4,9 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+val releaseStoreFile = System.getenv("PAISA_KEYSTORE_FILE")
+val releaseStorePassword = System.getenv("PAISA_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("PAISA_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("PAISA_KEY_PASSWORD")
+
 android {
     namespace = "com.paisa.premium"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.paisa.premium"
         minSdk = 26
@@ -14,8 +21,37 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+
+    signingConfigs {
+        create("release") {
+            if (
+                !releaseStoreFile.isNullOrBlank() &&
+                !releaseStorePassword.isNullOrBlank() &&
+                !releaseKeyAlias.isNullOrBlank() &&
+                !releaseKeyPassword.isNullOrBlank()
+            ) {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures { compose = true }
 }
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
