@@ -1,4 +1,3 @@
-
 name: Build Paisa APK
 
 on:
@@ -31,107 +30,16 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Extract Android project
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ZIP="PaisaPremium-GitHub-APK-Project.zip"
-          test -f "$ZIP" || {
-            echo "ERROR: Project ZIP not found: $ZIP"
-            exit 1
-          }
-
-          mkdir -p extracted
-          unzip -q "$ZIP" -d extracted
-
-          SETTINGS=$(find extracted -name settings.gradle.kts -print -quit)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle.kts not found"
-            exit 1
-          fi
-
-          PROJECT=$(dirname "$SETTINGS")
-          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT"
-
-      - name: Fix Material 3 experimental API
-        shell: bash
-        run: |
-          python3 - "$PROJECT/app/src/main/java/com/paisa/premium/MainActivity.kt" <<'PY'
-          from pathlib import Path
-          import sys
-          import re
-
-          p = Path(sys.argv[1])
-          s = p.read_text()
-
-          annotation = "androidx.compose.material3.ExperimentalMaterial3Api"
-          if f"import {annotation}" not in s:
-              s = re.sub(
-                  r"^(package .+\n)",
-                  r"\1\nimport " + annotation + "\n",
-                  s,
-                  count=1,
-                  flags=re.MULTILINE
-              )
-
-          needle = "@Composable\nfun TransactionDialog("
-          if needle in s:
-              s = s.replace(
-                  needle,
-                  "@OptIn(ExperimentalMaterial3Api::class)\n" + needle,
-                  1
-              )
-          elif "@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nfun TransactionDialog(" not in s:
-              raise SystemExit("TransactionDialog declaration not found")
-
-          p.write_text(s)
-          print("Material 3 API opt-in checked")
-          PY
-
-      - name: Fix Java and Kotlin compatibility
-        shell: bash
-        run: |
-          python3 - "$PROJECT/app/build.gradle.kts" <<'PY'
-          from pathlib import Path
-          import sys
-
-          p = Path(sys.argv[1])
-          s = p.read_text()
-
-          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
-              needle = "    buildFeatures { compose = true }"
-              if needle not in s:
-                  raise SystemExit("Could not find buildFeatures")
-              block = """    compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-              buildFeatures { compose = true }"""
-              s = s.replace(needle, block, 1)
-
-          p.write_text(s)
-          print("Java and Kotlin compatibility checked")
-          PY
-
-      - name: Build APK
-        run: |
-          gradle --no-daemon -p "$PROJECT" :app:assembleDebug
+      - name: Build APK from repository source
+        run: gradle --no-daemon :app:assembleDebug
 
       - name: Verify APK
-        run: |
-          test -f "$PROJECT/app/build/outputs/apk/debug/app-debug.apk"
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
 
       - name: Prepare APK
         run: |
           mkdir -p output
-          cp "$PROJECT/app/build/outputs/apk/debug/app-debug.apk" \
-             output/Paisa-Premium.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/Paisa-Premium.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
