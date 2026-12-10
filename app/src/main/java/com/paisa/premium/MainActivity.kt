@@ -163,10 +163,10 @@ fun PaisaApp(vm: PaisaViewModel) {
                 else -> CategoriesPage(categories, { vm.addCategory(it) }, { vm.archiveCategory(it) }, Modifier.padding(pad))
             }
         }
-        if(addTx) TransactionDialog(accounts, {addTx=false}) { a,t,v,c,cat,n -> vm.addTransaction(a,t,v,c,cat,n); addTx=false }
+        if(addTx) TransactionDialog(accounts, categories, {addTx=false}) { a,t,v,c,cat,n -> vm.addTransaction(a,t,v,c,cat,n); addTx=false }
         if(addAcc) AccountDialog({addAcc=false}) { n,e,c -> vm.addAccount(n,e,c); addAcc=false }
         editingTransaction?.let { transaction ->
-            EditTransactionDialog(transaction, accounts, onDismiss = { editingTransaction = null }) { updated ->
+            EditTransactionDialog(transaction, accounts, categories, onDismiss = { editingTransaction = null }) { updated ->
                 vm.updateTransaction(updated)
                 editingTransaction = null
             }
@@ -509,6 +509,7 @@ fun formatTransactionDate(timestamp: Long): String =
 fun EditTransactionDialog(
     transaction: TransactionEntity,
     accounts: List<AccountEntity>,
+    categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
     onSave: (TransactionEntity) -> Unit
 ) {
@@ -542,6 +543,13 @@ fun EditTransactionDialog(
                 }
                 OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(category, { category = it }, label = { Text("Category") })
+                if (categories.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        categories.take(4).forEach { item ->
+                            FilterChip(selected = category == item.name, onClick = { category = item.name }, label = { Text(item.emoji + " " + item.name) })
+                        }
+                    }
+                }
                 OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") })
                 Text("Currency: ${account?.currency ?: transaction.currency}", style = MaterialTheme.typography.labelSmall)
             }
@@ -564,7 +572,7 @@ fun EditTransactionDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionDialog(accounts: List<AccountEntity>, onDismiss:()->Unit, onSave:(Long,String,Double,String,String,String)->Unit) {
+fun TransactionDialog(accounts: List<AccountEntity>, categories: List<CategoryEntity>, onDismiss:()->Unit, onSave:(Long,String,Double,String,String,String)->Unit) {
     var selectedId by remember { mutableLongStateOf(accounts.firstOrNull()?.id ?: 0L) }
     var type by remember { mutableStateOf("EXPENSE") }
     var amount by remember { mutableStateOf("") }
@@ -586,6 +594,13 @@ fun TransactionDialog(accounts: List<AccountEntity>, onDismiss:()->Unit, onSave:
             }
             OutlinedTextField(amount,{amount=it},label={Text("Amount")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
             OutlinedTextField(category,{category=it},label={Text("Category")})
+            if (categories.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    categories.take(4).forEach { item ->
+                        FilterChip(selected = category == item.name, onClick = { category = item.name }, label = { Text(item.emoji + " " + item.name) })
+                    }
+                }
+            }
             OutlinedTextField(note,{note=it},label={Text("Note (optional)")})
             Text("Currency: ${account?.currency ?: "INR"}", style=MaterialTheme.typography.labelSmall)
         }
