@@ -17,6 +17,8 @@ interface PaisaDao {
     @Query("SELECT * FROM transactions ORDER BY occurredAt DESC")
     fun transactions(): Flow<List<TransactionEntity>>
     @Insert suspend fun addTransaction(transaction: TransactionEntity): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreTransaction(transaction: TransactionEntity)
+    @Transaction suspend fun transfer(from: TransactionEntity, to: TransactionEntity) { addTransaction(from); addTransaction(to) }
     @Insert suspend fun addTransactions(transactions: List<TransactionEntity>): List<Long>
     @Update suspend fun updateTransaction(transaction: TransactionEntity)
     @Query("DELETE FROM transactions WHERE id = :id")
