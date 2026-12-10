@@ -127,18 +127,21 @@ private fun RuleDialog(existing: RecurringRuleEntity?, accounts: List<AccountEnt
     var amount by remember(existing?.id) { mutableStateOf(existing?.let { (it.amountMinor / 100.0).toString() } ?: "") }
     var cadence by remember(existing?.id) { mutableStateOf(existing?.cadence ?: "Monthly") }
     var interval by remember(existing?.id) { mutableStateOf((existing?.intervalCount ?: 1).toString()) }
+    var dueDate by remember(existing?.id) { mutableStateOf(existing?.nextDueAt?.let { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it)) } ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) }
     var details by remember(existing?.id) { mutableStateOf(existing?.details ?: "") }
     var accountId by remember(existing?.id) { mutableStateOf(existing?.accountId ?: accounts.firstOrNull()?.id) }
     var type by remember(existing?.id) { mutableStateOf(existing?.type ?: "EXPENSE") }
     var freqOpen by remember { mutableStateOf(false) }
     var accountOpen by remember { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
+    val parsedDueDate = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(dueDate)?.time }.getOrNull()
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "New recurring schedule" else "Edit schedule") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(title, { title = it }, label = { Text("Name") })
             OutlinedTextField(category, { category = it }, label = { Text("Category") })
             OutlinedTextField(amount, { amount = it }, label = { Text("Expected amount (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             OutlinedTextField(interval, { interval = it.filter(Char::isDigit).take(2) }, label = { Text("Repeat every") })
+            OutlinedTextField(dueDate, { dueDate = it }, label = { Text("Next due date (YYYY-MM-DD)") })
             ExposedDropdownMenuBox(freqOpen, { freqOpen = !freqOpen }) {
                 OutlinedTextField(cadence, {}, readOnly = true, label = { Text("Frequency") }, modifier = Modifier.menuAnchor())
                 ExposedDropdownMenu(freqOpen, { freqOpen = false }) { listOf("Daily", "Weekly", "Monthly", "Yearly").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { cadence = it; freqOpen = false }) } }
@@ -154,8 +157,8 @@ private fun RuleDialog(existing: RecurringRuleEntity?, accounts: List<AccountEnt
             OutlinedTextField(details, { details = it }, label = { Text("Notes") })
         }
     }, confirmButton = {
-        TextButton(enabled = title.isNotBlank() && (amount.isBlank() || (amount.toDoubleOrNull() ?: -1.0) >= 0), onClick = {
-            onSave(RecurringRuleEntity(id = existing?.id ?: 0, title = title.trim(), cadence = cadence, category = category.ifBlank { "Other" }, details = details, enabled = existing?.enabled ?: true, amountMinor = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong(), currency = account?.currency ?: existing?.currency ?: "INR", accountId = accountId, intervalCount = (interval.toIntOrNull() ?: 1).coerceAtLeast(1), nextDueAt = existing?.nextDueAt, type = type))
+        TextButton(enabled = title.isNotBlank() && parsedDueDate != null && (amount.isBlank() || (amount.toDoubleOrNull() ?: -1.0) >= 0), onClick = {
+            onSave(RecurringRuleEntity(id = existing?.id ?: 0, title = title.trim(), cadence = cadence, category = category.ifBlank { "Other" }, details = details, enabled = existing?.enabled ?: true, amountMinor = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong(), currency = account?.currency ?: existing?.currency ?: "INR", accountId = accountId, intervalCount = (interval.toIntOrNull() ?: 1).coerceAtLeast(1), nextDueAt = parsedDueDate, type = type))
         }) { Text("Save") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
