@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -86,18 +87,29 @@ fun PaisaApp(vm: PaisaViewModel) {
     var addTx by remember { mutableStateOf(false) }
     var addAcc by remember { mutableStateOf(false) }
 
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF176B55),
-        secondary = androidx.compose.ui.graphics.Color(0xFFB6DCCB),
-        background = androidx.compose.ui.graphics.Color(0xFFF5F8F6)
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF20C997),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF06251B),
+        secondary = androidx.compose.ui.graphics.Color(0xFF83E6C2),
+        background = androidx.compose.ui.graphics.Color(0xFF080C0A),
+        surface = androidx.compose.ui.graphics.Color(0xFF111916),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1B2822),
+        onBackground = androidx.compose.ui.graphics.Color(0xFFEAF5EF),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFEAF5EF),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAAC0B5)
     )) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = { TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                ),
                 title = { Column {
-                    Text("Paisa Premium", fontWeight=FontWeight.Bold)
-                    Text("Your money, clearly organised", style=MaterialTheme.typography.labelSmall)
+                    Text("PAISA", fontWeight=FontWeight.ExtraBold, letterSpacing=2.sp)
+                    Text("YOUR MONEY, IN CONTROL", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                 } },
-                actions = { IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account") } }
+                actions = { IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account", tint=MaterialTheme.colorScheme.primary) } }
             ) },
             floatingActionButton = { FloatingActionButton(onClick={addTx=true}) { Icon(Icons.Default.Add, "Add transaction") } },
             bottomBar = { NavigationBar {
