@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Currency
 import java.util.Locale
 
@@ -207,39 +209,183 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
 
 @Composable
 fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm: PaisaViewModel, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        item { Text("Transactions", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold) }
-        items(tx) { t ->
-            val account = accounts.firstOrNull { it.id==t.accountId }
-            Card { Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t.category, fontWeight=FontWeight.SemiBold)
-                    Text("${account?.name ?: "Account"} · ${t.note}", style=MaterialTheme.typography.bodySmall)
-                }
-                Column(horizontalAlignment=Alignment.End) {
-                    Text("${if(t.type=="EXPENSE") "−" else "+"}${formatMoney(t.amountMinor,t.currency)}", fontWeight=FontWeight.Bold)
-                    TextButton(onClick={vm.deleteTransaction(t.id)}) { Text("Delete") }
-                }
-            } }
+    var filter by remember { mutableStateOf("ALL") }
+    val filtered = tx.filter { filter == "ALL" || it.type == filter }
+        .sortedByDescending { it.occurredAt }
+    val totals = filtered.filter { it.type == "EXPENSE" }
+        .groupBy { it.currency }
+        .mapValues { (_, entries) -> entries.sumOf { it.amountMinor } }
+        .toSortedMap()
+
+    LazyColumn(
+        modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Your activity", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("A clear view of money coming in and going out.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        if(tx.isEmpty()) item { Text("No transactions yet. Tap + to record one.") }
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("EXPENSES IN THIS VIEW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
+                    if (totals.isEmpty()) {
+                        Text(formatMoney(0L, "INR"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    } else {
+                        totals.forEach { (currency, amount) ->
+                            Text(formatMoney(amount, currency), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color(0xFFFF8A80))
+                        }
+                    }
+                    Text("${filtered.size} transactions shown", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = filter == "ALL", onClick = { filter = "ALL" }, label = { Text("All") })
+                FilterChip(selected = filter == "EXPENSE", onClick = { filter = "EXPENSE" }, label = { Text("Expenses") })
+                FilterChip(selected = filter == "INCOME", onClick = { filter = "INCOME" }, label = { Text("Income") })
+            }
+        }
+        if (filtered.isEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (tx.isEmpty()) "Nothing here yet" else "No matching transactions", fontWeight = FontWeight.SemiBold)
+                        Text(if (tx.isEmpty()) "Tap the + button to add your first transaction." else "Try another filter to see your activity.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
+            item { Text("TRANSACTION HISTORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.2.sp) }
+            items(filtered, key = { it.id }) { t ->
+                val account = accounts.firstOrNull { it.id == t.accountId }
+                val isExpense = t.type == "EXPENSE"
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(13.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                                Text(if (isExpense) "↗" else "↙", fontSize = 22.sp, color = if (isExpense) androidx.compose.ui.graphics.Color(0xFFFF8A80) else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(t.category, fontWeight = FontWeight.SemiBold)
+                            Text(account?.name ?: "Account", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (t.note.isNotBlank()) Text(t.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatTransactionDate(t.occurredAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "${if (isExpense) "−" else "+"}${formatMoney(t.amountMinor, t.currency)}",
+                                fontWeight = FontWeight.Bold,
+                                color = if (isExpense) androidx.compose.ui.graphics.Color(0xFFFF8A80) else MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(onClick = { vm.deleteTransaction(t.id) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                Text("Delete", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 fun PlansPage(rules: List<RecurringRuleEntity>, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        item { Text("Recurring plans", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold) }
-        item { Text("These are reminders, not automatic deductions. Record the actual fare or dinner amount when it happens.") }
-        items(rules) { r ->
-            Card { Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                Text(r.title, fontWeight=FontWeight.SemiBold)
-                Text("${r.category} · ${r.cadence}", style=MaterialTheme.typography.labelSmall)
-                Text(r.details, style=MaterialTheme.typography.bodySmall)
-            } }
+    val activeCount = rules.count { it.enabled }
+    val pausedCount = rules.size - activeCount
+    LazyColumn(
+        modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Your plans", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Keep an eye on the expenses that come around regularly.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF123B2D))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("ACTIVE REMINDERS", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color(0xFFB4E9D2), letterSpacing = 1.sp)
+                        Text(activeCount.toString(), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = androidx.compose.ui.graphics.Color.White)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("PAUSED", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color(0xFFB4E9D2), letterSpacing = 1.sp)
+                        Text(pausedCount.toString(), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("ⓘ", color = MaterialTheme.colorScheme.primary, fontSize = 18.sp)
+                    Text("Plans are reminders only. Paisa will not deduct money automatically. Record the actual amount when you spend.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (rules.isEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Text("No plans yet. Your recurring reminders will appear here.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            item { Text("RECURRING REMINDERS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.2.sp) }
+            items(rules, key = { it.id }) { rule ->
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(rule.title, fontWeight = FontWeight.SemiBold)
+                                Text("${rule.category} · ${rule.cadence}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (rule.enabled) androidx.compose.ui.graphics.Color(0xFF123B2D) else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    if (rule.enabled) "ACTIVE" else "PAUSED",
+                                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (rule.enabled) androidx.compose.ui.graphics.Color(0xFF83E6C2) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (rule.details.isNotBlank()) Text(rule.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
     }
 }
+
+fun formatTransactionDate(timestamp: Long): String =
+    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(timestamp))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
