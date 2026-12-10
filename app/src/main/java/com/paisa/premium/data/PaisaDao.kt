@@ -13,6 +13,7 @@ interface PaisaDao {
     @Query("SELECT * FROM transactions ORDER BY occurredAt DESC")
     fun transactions(): Flow<List<TransactionEntity>>
     @Insert suspend fun addTransaction(transaction: TransactionEntity): Long
+    @Update suspend fun updateTransaction(transaction: TransactionEntity)
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransaction(id: Long)
     @Query("SELECT * FROM recurring_rules ORDER BY id")
