@@ -131,28 +131,58 @@ fun PaisaApp(vm: PaisaViewModel) {
 
 @Composable
 fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    val totalBalance = accounts.sumOf { a ->
+        a.openingBalanceMinor + tx.filter { it.accountId == a.id }.sumOf {
+            when (it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
+        }
+    }
+    val totalSpent = tx.filter { it.type == "EXPENSE" }.sumOf { it.amountMinor }
+    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item {
-            Card(shape=RoundedCornerShape(22.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primary)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("Your accounts", color=MaterialTheme.colorScheme.onPrimary)
-                    Text("${accounts.size} active accounts", style=MaterialTheme.typography.headlineMedium, color=MaterialTheme.colorScheme.onPrimary, fontWeight=FontWeight.Bold)
-                    Text("Pocket money budget: ₹3,000 / month", color=MaterialTheme.colorScheme.onPrimary)
+            Card(shape=RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF123B2D))) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Text("TOTAL BALANCE", style=MaterialTheme.typography.labelMedium, color=androidx.compose.ui.graphics.Color(0xFFB4E9D2), letterSpacing=1.5.sp)
+                    Text(formatMoney(totalBalance, accounts.firstOrNull()?.currency ?: "INR"), style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.ExtraBold, color=androidx.compose.ui.graphics.Color.White)
+                    Text("${accounts.size} accounts connected", color=androidx.compose.ui.graphics.Color(0xFFB4E9D2), style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text("TOTAL SPENT", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatMoney(totalSpent, "INR"), fontWeight=FontWeight.Bold, color=androidx.compose.ui.graphics.Color(0xFFFF8A80))
+                    }
+                }
+                Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text("MONTHLY BUDGET", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("₹3,000", fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        item { Text("MY ACCOUNTS", style=MaterialTheme.typography.labelLarge, color=MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing=1.3.sp) }
         items(accounts) { a ->
             val balance = a.openingBalanceMinor + tx.filter { it.accountId==a.id }.sumOf {
                 when(it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
             }
-            Card { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
-                Text(a.emoji, style=MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text(a.name, fontWeight=FontWeight.SemiBold); Text(a.currency, style=MaterialTheme.typography.labelSmall) }
-                Text(formatMoney(balance, a.currency), fontWeight=FontWeight.Bold)
-            } }
+            Card(shape=RoundedCornerShape(20.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Surface(shape=RoundedCornerShape(14.dp), color=MaterialTheme.colorScheme.surfaceVariant) {
+                        Box(Modifier.size(46.dp), contentAlignment=Alignment.Center) { Text(a.emoji, style=MaterialTheme.typography.headlineSmall) }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, fontWeight=FontWeight.SemiBold)
+                        Text(a.currency, style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(formatMoney(balance, a.currency), fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.primary)
+                }
+            }
         }
-        item { Text("Add accounts with the wallet icon above. Side income is kept in its own account.", style=MaterialTheme.typography.bodySmall) }
+        item { Text("Add accounts with the wallet icon above.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
