@@ -10,15 +10,40 @@ interface PaisaDao {
     @Query("SELECT COUNT(*) FROM accounts")
     suspend fun accountCount(): Int
     @Insert suspend fun addAccount(account: AccountEntity): Long
+    @Update suspend fun updateAccount(account: AccountEntity)
+    @Query("UPDATE accounts SET archived = 1 WHERE id = :id")
+    suspend fun archiveAccount(id: Long)
+
     @Query("SELECT * FROM transactions ORDER BY occurredAt DESC")
     fun transactions(): Flow<List<TransactionEntity>>
     @Insert suspend fun addTransaction(transaction: TransactionEntity): Long
+    @Insert suspend fun addTransactions(transactions: List<TransactionEntity>): List<Long>
     @Update suspend fun updateTransaction(transaction: TransactionEntity)
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransaction(id: Long)
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun transactionById(id: Long): TransactionEntity?
+
     @Query("SELECT * FROM recurring_rules ORDER BY id")
     fun rules(): Flow<List<RecurringRuleEntity>>
     @Query("SELECT COUNT(*) FROM recurring_rules")
     suspend fun ruleCount(): Int
     @Insert suspend fun addRule(rule: RecurringRuleEntity): Long
+    @Update suspend fun updateRule(rule: RecurringRuleEntity)
+    @Query("DELETE FROM recurring_rules WHERE id = :id")
+    suspend fun deleteRule(id: Long)
+
+    @Query("SELECT * FROM planned_expenses ORDER BY dueAt")
+    fun plannedExpenses(): Flow<List<PlannedExpenseEntity>>
+    @Insert suspend fun addPlannedExpense(expense: PlannedExpenseEntity): Long
+    @Update suspend fun updatePlannedExpense(expense: PlannedExpenseEntity)
+    @Query("DELETE FROM planned_expenses WHERE id = :id")
+    suspend fun deletePlannedExpense(id: Long)
+
+    @Query("SELECT * FROM categories WHERE archived = 0 ORDER BY parentId, name")
+    fun categories(): Flow<List<CategoryEntity>>
+    @Insert suspend fun addCategory(category: CategoryEntity): Long
+    @Update suspend fun updateCategory(category: CategoryEntity)
+    @Query("UPDATE categories SET archived = 1 WHERE id = :id")
+    suspend fun archiveCategory(id: Long)
 }
