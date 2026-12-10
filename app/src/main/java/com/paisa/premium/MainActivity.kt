@@ -50,6 +50,8 @@ class PaisaViewModel(private val dao: PaisaDao) : ViewModel() {
     val accounts = dao.accounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val transactions = dao.transactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val rules = dao.rules().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val plannedExpenses = dao.plannedExpenses().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val categories = dao.categories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
@@ -77,7 +79,31 @@ class PaisaViewModel(private val dao: PaisaDao) : ViewModel() {
         if (amount > 0) dao.addTransaction(TransactionEntity(accountId=accountId, type=type, amountMinor=(amount*100).toLong(), currency=currency, category=category.ifBlank{"Other"}, note=note))
     }
     fun updateTransaction(transaction: TransactionEntity) = viewModelScope.launch { dao.updateTransaction(transaction) }
-    fun deleteTransaction(id: Long) = viewModelScope.launch { dao.deleteTransaction(id) }
+    fun deleteTransaction(transaction: TransactionEntity, onDeleted: () -> Unit = {}) = viewModelScope.launch {
+        dao.deleteTransaction(transaction.id)
+        onDeleted()
+    }
+    fun undoDelete(transaction: TransactionEntity) = viewModelScope.launch { dao.restoreTransaction(transaction) }
+    fun updateAccount(account: AccountEntity) = viewModelScope.launch { dao.updateAccount(account) }
+    fun archiveAccount(id: Long) = viewModelScope.launch { dao.archiveAccount(id) }
+    fun addRule(rule: RecurringRuleEntity) = viewModelScope.launch { dao.addRule(rule) }
+    fun updateRule(rule: RecurringRuleEntity) = viewModelScope.launch { dao.updateRule(rule) }
+    fun deleteRule(id: Long) = viewModelScope.launch { dao.deleteRule(id) }
+    fun addPlannedExpense(expense: PlannedExpenseEntity) = viewModelScope.launch { dao.addPlannedExpense(expense) }
+    fun updatePlannedExpense(expense: PlannedExpenseEntity) = viewModelScope.launch { dao.updatePlannedExpense(expense) }
+    fun deletePlannedExpense(id: Long) = viewModelScope.launch { dao.deletePlannedExpense(id) }
+    fun addCategory(category: CategoryEntity) = viewModelScope.launch { dao.addCategory(category) }
+    fun archiveCategory(id: Long) = viewModelScope.launch { dao.archiveCategory(id) }
+    fun transfer(from: AccountEntity, to: AccountEntity, amount: Double, note: String) = viewModelScope.launch {
+        if (from.id != to.id && from.currency == to.currency && amount > 0) {
+            val group = "transfer-" + System.currentTimeMillis() + "-" + from.id + "-" + to.id
+            val minor = (amount * 100).toLong()
+            dao.transfer(
+                TransactionEntity(accountId=from.id, type="TRANSFER_OUT", amountMinor=minor, currency=from.currency, category="Transfer", note=note, transferGroupId=group),
+                TransactionEntity(accountId=to.id, type="TRANSFER_IN", amountMinor=minor, currency=to.currency, category="Transfer", note=note, transferGroupId=group)
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,10 +112,16 @@ fun PaisaApp(vm: PaisaViewModel) {
     val accounts by vm.accounts.collectAsState()
     val tx by vm.transactions.collectAsState()
     val rules by vm.rules.collectAsState()
+    val planned by vm.plannedExpenses.collectAsState()
+    val categories by vm.categories.collectAsState()
     var page by remember { mutableIntStateOf(0) }
     var addTx by remember { mutableStateOf(false) }
     var addAcc by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var showTransfer by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var archivingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF20C997),
@@ -103,6 +135,7 @@ fun PaisaApp(vm: PaisaViewModel) {
         onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFAAC0B5)
     )) {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
             topBar = { TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -113,39 +146,44 @@ fun PaisaApp(vm: PaisaViewModel) {
                     Text("PAISA", fontWeight=FontWeight.ExtraBold, letterSpacing=2.sp)
                     Text("YOUR MONEY, IN CONTROL", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                 } },
-                actions = { IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account", tint=MaterialTheme.colorScheme.primary) } }
+                actions = { TextButton(onClick = { showTransfer = true }) { Text("⇄ Transfer") }; IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account", tint=MaterialTheme.colorScheme.primary) } }
             ) },
             floatingActionButton = { FloatingActionButton(onClick={addTx=true}) { Icon(Icons.Default.Add, "Add transaction") } },
             bottomBar = { NavigationBar {
                 NavigationBarItem(selected=page==0,onClick={page=0},icon={Icon(Icons.Default.AccountBalanceWallet,null)},label={Text("Accounts")})
                 NavigationBarItem(selected=page==1,onClick={page=1},icon={Icon(Icons.Default.ReceiptLong,null)},label={Text("Activity")})
                 NavigationBarItem(selected=page==2,onClick={page=2},icon={Icon(Icons.Default.EventRepeat,null)},label={Text("Plans")})
+                NavigationBarItem(selected=page==3,onClick={page=3},icon={Text("🏷️")},label={Text("Categories")})
             } }
         ) { pad ->
             when(page) {
-                0 -> AccountsPage(accounts, tx, Modifier.padding(pad))
-                1 -> ActivityPage(tx, accounts, vm, onEdit = { editingTransaction = it }, modifier = Modifier.padding(pad))
-                else -> PlansPage(rules, Modifier.padding(pad))
+                0 -> AccountsPage(accounts, tx, Modifier.padding(pad), onEditAccount = { editingAccount = it }, onArchiveAccount = { archivingAccount = it })
+                1 -> ActivityPage(tx, accounts, vm, onEdit = { editingTransaction = it }, snackbarHostState = snackbarHostState, modifier = Modifier.padding(pad))
+                2 -> ExpensePlansPage(rules, planned, accounts, { vm.addRule(it) }, { vm.updateRule(it) }, { vm.deleteRule(it) }, { vm.addPlannedExpense(it) }, { vm.updatePlannedExpense(it) }, { vm.deletePlannedExpense(it) }, Modifier.padding(pad))
+                else -> CategoriesPage(categories, { vm.addCategory(it) }, { vm.archiveCategory(it) }, Modifier.padding(pad))
             }
         }
-        if(addTx) TransactionDialog(accounts, {addTx=false}) { a,t,v,c,cat,n -> vm.addTransaction(a,t,v,c,cat,n); addTx=false }
+        if(addTx) TransactionDialog(accounts, categories, {addTx=false}) { a,t,v,c,cat,n -> vm.addTransaction(a,t,v,c,cat,n); addTx=false }
         if(addAcc) AccountDialog({addAcc=false}) { n,e,c -> vm.addAccount(n,e,c); addAcc=false }
         editingTransaction?.let { transaction ->
-            EditTransactionDialog(transaction, accounts, onDismiss = { editingTransaction = null }) { updated ->
+            EditTransactionDialog(transaction, accounts, categories, onDismiss = { editingTransaction = null }) { updated ->
                 vm.updateTransaction(updated)
                 editingTransaction = null
             }
         }
+        if (showTransfer) TransferDialog(accounts, onDismiss = { showTransfer = false }) { from, to, amount, note -> vm.transfer(from, to, amount, note); showTransfer = false }
+        editingAccount?.let { account -> EditAccountDialog(account, { editingAccount = null }) { updated -> vm.updateAccount(updated); editingAccount = null } }
+        archivingAccount?.let { account -> AlertDialog(onDismissRequest = { archivingAccount = null }, title = { Text("Archive account?") }, text = { Text("This hides " + account.name + " from active accounts. Transactions and balance history remain saved.") }, confirmButton = { TextButton(onClick = { vm.archiveAccount(account.id); archivingAccount = null }) { Text("Archive") } }, dismissButton = { TextButton(onClick = { archivingAccount = null }) { Text("Cancel") } }) }
     }
 }
 
 @Composable
-fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier) {
+fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier, onEditAccount: (AccountEntity) -> Unit = {}, onArchiveAccount: (AccountEntity) -> Unit = {}) {
     // Never add monetary amounts across currencies: keep every dashboard total currency-specific.
     val balancesByCurrency = accounts.groupBy { it.currency }.mapValues { (_, currencyAccounts) ->
         currencyAccounts.sumOf { account ->
             account.openingBalanceMinor + tx.filter { it.accountId == account.id }.sumOf {
-                when (it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
+                when (it.type) { "INCOME", "TRANSFER_IN" -> it.amountMinor; "EXPENSE", "TRANSFER_OUT" -> -it.amountMinor; else -> 0L }
             }
         }
     }.toSortedMap()
@@ -237,7 +275,7 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
         item { Text("MY ACCOUNTS", style=MaterialTheme.typography.labelLarge, color=MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing=1.3.sp) }
         items(accounts) { a ->
             val balance = a.openingBalanceMinor + tx.filter { it.accountId==a.id }.sumOf {
-                when(it.type) { "INCOME" -> it.amountMinor; "EXPENSE" -> -it.amountMinor; else -> 0L }
+                when(it.type) { "INCOME", "TRANSFER_IN" -> it.amountMinor; "EXPENSE", "TRANSFER_OUT" -> -it.amountMinor; else -> 0L }
             }
             Card(shape=RoundedCornerShape(20.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
@@ -249,17 +287,22 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
                         Text(a.name, fontWeight=FontWeight.SemiBold)
                         Text(a.currency, style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(formatMoney(balance, a.currency), fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.primary)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(formatMoney(balance, a.currency), fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.primary)
+                        Row { TextButton(onClick = { onEditAccount(a) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Edit") }; TextButton(onClick = { onArchiveAccount(a) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Archive") } }
+                    }
                 }
             }
         }
-        item { Text("Add accounts with the wallet icon above.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text("Transfer funds using ⇄ Transfer. Archived accounts remain in transaction history.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
 @Composable
-fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm: PaisaViewModel, onEdit: (TransactionEntity) -> Unit, modifier: Modifier = Modifier) {
+fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm: PaisaViewModel, onEdit: (TransactionEntity) -> Unit, snackbarHostState: SnackbarHostState, modifier: Modifier = Modifier) {
     var filter by remember { mutableStateOf("ALL") }
+    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    val scope = rememberCoroutineScope()
     val filtered = tx.filter { filter == "ALL" || it.type == filter }
         .sortedByDescending { it.occurredAt }
     val totals = filtered.filter { it.type == "EXPENSE" }
@@ -315,7 +358,7 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
             item { Text("TRANSACTION HISTORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.2.sp) }
             items(filtered, key = { it.id }) { t ->
                 val account = accounts.firstOrNull { it.id == t.accountId }
-                val isExpense = t.type == "EXPENSE"
+                val isExpense = t.type == "EXPENSE" || t.type == "TRANSFER_OUT" || t.type == "TRANSFER_OUT"
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -345,19 +388,37 @@ fun ActivityPage(tx: List<TransactionEntity>, accounts: List<AccountEntity>, vm:
                                 fontWeight = FontWeight.Bold,
                                 color = if (isExpense) androidx.compose.ui.graphics.Color(0xFFFF8A80) else MaterialTheme.colorScheme.primary
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton(onClick = { onEdit(t) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                    Text("Edit", style = MaterialTheme.typography.labelSmall)
+                            if (t.transferGroupId == null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    TextButton(onClick = { onEdit(t) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Edit", style = MaterialTheme.typography.labelSmall) }
+                                    TextButton(onClick = { pendingDelete = t }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Delete", style = MaterialTheme.typography.labelSmall) }
                                 }
-                                TextButton(onClick = { vm.deleteTransaction(t.id) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                    Text("Delete", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
+                            } else { Text("Linked transfer", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
             }
         }
+    }
+    pendingDelete?.let { transaction ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete transaction?") },
+            text = { Text("This removes the selected transaction. You can undo it immediately afterward.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = transaction
+                    pendingDelete = null
+                    vm.deleteTransaction(deleted) {
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(message = "Transaction deleted", actionLabel = "UNDO", withDismissAction = true)
+                            if (result == SnackbarResult.ActionPerformed) vm.undoDelete(deleted)
+                        }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -448,6 +509,7 @@ fun formatTransactionDate(timestamp: Long): String =
 fun EditTransactionDialog(
     transaction: TransactionEntity,
     accounts: List<AccountEntity>,
+    categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
     onSave: (TransactionEntity) -> Unit
 ) {
@@ -481,6 +543,13 @@ fun EditTransactionDialog(
                 }
                 OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(category, { category = it }, label = { Text("Category") })
+                if (categories.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        categories.take(4).forEach { item ->
+                            FilterChip(selected = category == item.name, onClick = { category = item.name }, label = { Text(item.emoji + " " + item.name) })
+                        }
+                    }
+                }
                 OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") })
                 Text("Currency: ${account?.currency ?: transaction.currency}", style = MaterialTheme.typography.labelSmall)
             }
@@ -503,7 +572,7 @@ fun EditTransactionDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionDialog(accounts: List<AccountEntity>, onDismiss:()->Unit, onSave:(Long,String,Double,String,String,String)->Unit) {
+fun TransactionDialog(accounts: List<AccountEntity>, categories: List<CategoryEntity>, onDismiss:()->Unit, onSave:(Long,String,Double,String,String,String)->Unit) {
     var selectedId by remember { mutableLongStateOf(accounts.firstOrNull()?.id ?: 0L) }
     var type by remember { mutableStateOf("EXPENSE") }
     var amount by remember { mutableStateOf("") }
@@ -525,6 +594,13 @@ fun TransactionDialog(accounts: List<AccountEntity>, onDismiss:()->Unit, onSave:
             }
             OutlinedTextField(amount,{amount=it},label={Text("Amount")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
             OutlinedTextField(category,{category=it},label={Text("Category")})
+            if (categories.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    categories.take(4).forEach { item ->
+                        FilterChip(selected = category == item.name, onClick = { category = item.name }, label = { Text(item.emoji + " " + item.name) })
+                    }
+                }
+            }
             OutlinedTextField(note,{note=it},label={Text("Note (optional)")})
             Text("Currency: ${account?.currency ?: "INR"}", style=MaterialTheme.typography.labelSmall)
         }

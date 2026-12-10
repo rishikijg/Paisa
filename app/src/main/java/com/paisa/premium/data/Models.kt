@@ -1,5 +1,6 @@
 package com.paisa.premium.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -22,7 +23,8 @@ data class TransactionEntity(
     val currency: String,
     val category: String,
     val note: String = "",
-    val occurredAt: Long = System.currentTimeMillis()
+    val occurredAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "NULL") val transferGroupId: String? = null
 )
 
 @Entity(tableName = "recurring_rules")
@@ -32,23 +34,65 @@ data class RecurringRuleEntity(
     val cadence: String,
     val category: String,
     val details: String = "",
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val amountMinor: Long = 0,
+    @ColumnInfo(defaultValue = "'INR'") val currency: String = "INR",
+    @ColumnInfo(defaultValue = "NULL") val accountId: Long? = null,
+    @ColumnInfo(defaultValue = "1") val intervalCount: Int = 1,
+    @ColumnInfo(defaultValue = "NULL") val nextDueAt: Long? = null,
+    @ColumnInfo(defaultValue = "'EXPENSE'") val type: String = "EXPENSE"
+)
+
+@Entity(tableName = "planned_expenses")
+data class PlannedExpenseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val amountMinor: Long,
+    val currency: String,
+    val category: String,
+    val dueAt: Long,
+    @ColumnInfo(defaultValue = "NULL") val accountId: Long? = null,
+    val note: String = "",
+    val completed: Boolean = false
+)
+
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val emoji: String = "🏷️",
+    val parentId: Long? = null,
+    val type: String = "BOTH",
+    val archived: Boolean = false
 )
 
 @androidx.room.Database(
-    entities = [AccountEntity::class, TransactionEntity::class, RecurringRuleEntity::class],
-    version = 1,
+    entities = [AccountEntity::class, TransactionEntity::class, RecurringRuleEntity::class, PlannedExpenseEntity::class, CategoryEntity::class],
+    version = 2,
     exportSchema = true
 )
 abstract class PaisaDatabase : androidx.room.RoomDatabase() {
     abstract fun dao(): PaisaDao
     companion object {
         @Volatile private var INSTANCE: PaisaDatabase? = null
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN transferGroupId TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN amountMinor INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN currency TEXT NOT NULL DEFAULT 'INR'")
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN accountId INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN intervalCount INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN nextDueAt INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN type TEXT NOT NULL DEFAULT 'EXPENSE'")
+                db.execSQL("CREATE TABLE IF NOT EXISTS planned_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, amountMinor INTEGER NOT NULL, currency TEXT NOT NULL, category TEXT NOT NULL, dueAt INTEGER NOT NULL, accountId INTEGER, note TEXT NOT NULL, completed INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, emoji TEXT NOT NULL, parentId INTEGER, type TEXT NOT NULL, archived INTEGER NOT NULL)")
+            }
+        }
         fun get(context: android.content.Context): PaisaDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: androidx.room.Room.databaseBuilder(
                     context.applicationContext, PaisaDatabase::class.java, "paisa.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
