@@ -23,6 +23,7 @@ fun CategoriesPage(categories: List<CategoryEntity>, onAdd: (CategoryEntity) -> 
     var emoji by remember { mutableStateOf("🏷️") }
     var parentId by remember { mutableStateOf<Long?>(null) }
     var type by remember { mutableStateOf("BOTH") }
+    var pendingArchive by remember { mutableStateOf<CategoryEntity?>(null) }
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Categories", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -48,10 +49,19 @@ fun CategoriesPage(categories: List<CategoryEntity>, onAdd: (CategoryEntity) -> 
             Card {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(c.emoji + " " + c.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = { onArchive(c.id) }) { Text("Archive") }
+                    TextButton(onClick = { pendingArchive = c }) { Text("Archive") }
                 }
             }
         }
+    }
+    pendingArchive?.let { category ->
+        AlertDialog(
+            onDismissRequest = { pendingArchive = null },
+            title = { Text("Archive category?") },
+            text = { Text("Existing transactions keep their saved category text. This only hides the category from active choices.") },
+            confirmButton = { TextButton(onClick = { onArchive(category.id); pendingArchive = null }) { Text("Archive") } },
+            dismissButton = { TextButton(onClick = { pendingArchive = null }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -67,6 +77,8 @@ fun ExpensePlansPage(
     var showRule by remember { mutableStateOf(false) }
     var planEdit by remember { mutableStateOf<PlannedExpenseEntity?>(null) }
     var showPlan by remember { mutableStateOf(false) }
+    var pendingRuleDelete by remember { mutableStateOf<RecurringRuleEntity?>(null) }
+    var pendingPlanDelete by remember { mutableStateOf<PlannedExpenseEntity?>(null) }
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Your plans", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -87,7 +99,7 @@ fun ExpensePlansPage(
                     Row {
                         TextButton(onClick = { onUpdateRule(r.copy(enabled = !r.enabled)) }) { Text(if (r.enabled) "Pause" else "Resume") }
                         TextButton(onClick = { ruleEdit = r; showRule = true }) { Text("Edit") }
-                        TextButton(onClick = { onDeleteRule(r.id) }) { Text("Delete") }
+                        TextButton(onClick = { pendingRuleDelete = r }) { Text("Delete") }
                     }
                 }
             }
@@ -103,7 +115,7 @@ fun ExpensePlansPage(
                     Row {
                         TextButton(onClick = { onUpdatePlan(p.copy(completed = !p.completed)) }) { Text(if (p.completed) "Reopen" else "Mark done") }
                         TextButton(onClick = { planEdit = p; showPlan = true }) { Text("Edit") }
-                        TextButton(onClick = { onDeletePlan(p.id) }) { Text("Delete") }
+                        TextButton(onClick = { pendingPlanDelete = p }) { Text("Delete") }
                     }
                 }
             }
@@ -117,6 +129,18 @@ fun ExpensePlansPage(
     if (showPlan) PlannedDialog(planEdit, accounts, { showPlan = false }) { value ->
         if (planEdit == null) onAddPlan(value) else onUpdatePlan(value)
         showPlan = false
+    }
+    pendingRuleDelete?.let { item ->
+        AlertDialog(onDismissRequest = { pendingRuleDelete = null }, title = { Text("Delete recurring schedule?") },
+            text = { Text("This permanently removes this schedule. Existing transactions are unaffected.") },
+            confirmButton = { TextButton(onClick = { onDeleteRule(item.id); pendingRuleDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { pendingRuleDelete = null }) { Text("Cancel") } })
+    }
+    pendingPlanDelete?.let { item ->
+        AlertDialog(onDismissRequest = { pendingPlanDelete = null }, title = { Text("Delete planned expense?") },
+            text = { Text("This permanently removes this planned expense.") },
+            confirmButton = { TextButton(onClick = { onDeletePlan(item.id); pendingPlanDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { pendingPlanDelete = null }) { Text("Cancel") } })
     }
 }
 
