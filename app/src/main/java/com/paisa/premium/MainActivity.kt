@@ -184,6 +184,48 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
                 }
             }
         }
+        item {
+            val cutoff = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+            val recentExpenses = tx.filter { it.type == "EXPENSE" && it.occurredAt >= cutoff }
+            val byCurrency = recentExpenses.groupBy { it.currency }.toSortedMap()
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("SPENDING BREAKDOWN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.2.sp)
+                        Text("Last 30 days · by category", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (recentExpenses.isEmpty()) {
+                        Text("Your category breakdown will appear here as you record expenses.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        byCurrency.forEach { (currency, entries) ->
+                            val categoryTotals = entries.groupBy { it.category }
+                                .mapValues { (_, values) -> values.sumOf { it.amountMinor } }
+                                .toList()
+                                .sortedByDescending { it.second }
+                            val maxAmount = categoryTotals.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+                            Text(currency, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            categoryTotals.forEach { (category, amount) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(category, style = MaterialTheme.typography.bodyMedium)
+                                        Text(formatMoney(amount, currency), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { amount.toFloat() / maxAmount.toFloat() },
+                                        modifier = Modifier.fillMaxWidth().height(7.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item { Text("MY ACCOUNTS", style=MaterialTheme.typography.labelLarge, color=MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing=1.3.sp) }
         items(accounts) { a ->
             val balance = a.openingBalanceMinor + tx.filter { it.accountId==a.id }.sumOf {
