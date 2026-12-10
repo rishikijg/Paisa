@@ -180,6 +180,7 @@ fun PlansPage(rules: List<RecurringRuleEntity>, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionDialog(accounts: List<AccountEntity>, onDismiss:()->Unit, onSave:(Long,String,Double,String,String,String)->Unit) {
     var selectedId by remember { mutableLongStateOf(accounts.firstOrNull()?.id ?: 0L) }
