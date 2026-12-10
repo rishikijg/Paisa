@@ -50,6 +50,8 @@ class PaisaViewModel(private val dao: PaisaDao) : ViewModel() {
     val accounts = dao.accounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val transactions = dao.transactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val rules = dao.rules().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val plannedExpenses = dao.plannedExpenses().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val categories = dao.categories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
@@ -77,7 +79,31 @@ class PaisaViewModel(private val dao: PaisaDao) : ViewModel() {
         if (amount > 0) dao.addTransaction(TransactionEntity(accountId=accountId, type=type, amountMinor=(amount*100).toLong(), currency=currency, category=category.ifBlank{"Other"}, note=note))
     }
     fun updateTransaction(transaction: TransactionEntity) = viewModelScope.launch { dao.updateTransaction(transaction) }
-    fun deleteTransaction(id: Long) = viewModelScope.launch { dao.deleteTransaction(id) }
+    fun deleteTransaction(transaction: TransactionEntity, onDeleted: () -> Unit = {}) = viewModelScope.launch {
+        dao.deleteTransaction(transaction.id)
+        onDeleted()
+    }
+    fun undoDelete(transaction: TransactionEntity) = viewModelScope.launch { dao.restoreTransaction(transaction) }
+    fun updateAccount(account: AccountEntity) = viewModelScope.launch { dao.updateAccount(account) }
+    fun archiveAccount(id: Long) = viewModelScope.launch { dao.archiveAccount(id) }
+    fun addRule(rule: RecurringRuleEntity) = viewModelScope.launch { dao.addRule(rule) }
+    fun updateRule(rule: RecurringRuleEntity) = viewModelScope.launch { dao.updateRule(rule) }
+    fun deleteRule(id: Long) = viewModelScope.launch { dao.deleteRule(id) }
+    fun addPlannedExpense(expense: PlannedExpenseEntity) = viewModelScope.launch { dao.addPlannedExpense(expense) }
+    fun updatePlannedExpense(expense: PlannedExpenseEntity) = viewModelScope.launch { dao.updatePlannedExpense(expense) }
+    fun deletePlannedExpense(id: Long) = viewModelScope.launch { dao.deletePlannedExpense(id) }
+    fun addCategory(category: CategoryEntity) = viewModelScope.launch { dao.addCategory(category) }
+    fun archiveCategory(id: Long) = viewModelScope.launch { dao.archiveCategory(id) }
+    fun transfer(from: AccountEntity, to: AccountEntity, amount: Double, note: String) = viewModelScope.launch {
+        if (from.id != to.id && from.currency == to.currency && amount > 0) {
+            val group = "transfer-" + System.currentTimeMillis() + "-" + from.id + "-" + to.id
+            val minor = (amount * 100).toLong()
+            dao.transfer(
+                TransactionEntity(accountId=from.id, type="TRANSFER_OUT", amountMinor=minor, currency=from.currency, category="Transfer", note=note, transferGroupId=group),
+                TransactionEntity(accountId=to.id, type="TRANSFER_IN", amountMinor=minor, currency=to.currency, category="Transfer", note=note, transferGroupId=group)
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
