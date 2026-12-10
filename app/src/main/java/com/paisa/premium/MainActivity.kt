@@ -86,16 +86,22 @@ fun PaisaApp(vm: PaisaViewModel) {
     var addTx by remember { mutableStateOf(false) }
     var addAcc by remember { mutableStateOf(false) }
 
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF176B55),
-        secondary = androidx.compose.ui.graphics.Color(0xFFB6DCCB),
-        background = androidx.compose.ui.graphics.Color(0xFFF5F8F6)
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF20C78A),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF002116),
+        secondary = androidx.compose.ui.graphics.Color(0xFF83DDB8),
+        background = androidx.compose.ui.graphics.Color(0xFF080B0A),
+        surface = androidx.compose.ui.graphics.Color(0xFF141A17),
+        onBackground = androidx.compose.ui.graphics.Color(0xFFEAF2ED),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFEAF2ED),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1B2420),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF9AA9A1)
     )) {
         Scaffold(
             topBar = { TopAppBar(
                 title = { Column {
-                    Text("Paisa Premium", fontWeight=FontWeight.Bold)
-                    Text("Your money, clearly organised", style=MaterialTheme.typography.labelSmall)
+                    Text("paisa", fontWeight=FontWeight.ExtraBold)
+                    Text("YOUR MONEY, IN CONTROL", style=MaterialTheme.typography.labelSmall, color=androidx.compose.ui.graphics.Color(0xFF9AA9A1))
                 } },
                 actions = { IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account") } }
             ) },
@@ -121,11 +127,11 @@ fun PaisaApp(vm: PaisaViewModel) {
 fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
-            Card(shape=RoundedCornerShape(22.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primary)) {
+            Card(shape=RoundedCornerShape(22.dp), colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF1B2420))) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("Your accounts", color=MaterialTheme.colorScheme.onPrimary)
+                    Text("TOTAL BALANCE", color=androidx.compose.ui.graphics.Color(0xFF9AA9A1))
                     Text("${accounts.size} active accounts", style=MaterialTheme.typography.headlineMedium, color=MaterialTheme.colorScheme.onPrimary, fontWeight=FontWeight.Bold)
-                    Text("Pocket money budget: ₹3,000 / month", color=MaterialTheme.colorScheme.onPrimary)
+                    Text("Across your active accounts", color=androidx.compose.ui.graphics.Color(0xFF9AA9A1))
                 }
             }
         }
