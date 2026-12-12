@@ -37,12 +37,34 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val dao = PaisaDatabase.get(this).dao()
-        val vm = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(c: Class<T>): T = PaisaViewModel(dao) as T
-        })[PaisaViewModel::class.java]
-        setContent { PaisaApp(vm) }
+        val savedCrash = PaisaApplication.crashFile(this)
+        if (savedCrash.exists()) {
+            showCrashReport(savedCrash.readText())
+            return
+        }
+        try {
+            val dao = PaisaDatabase.get(this).dao()
+            val vm = ViewModelProvider(this, object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(c: Class<T>): T = PaisaViewModel(dao) as T
+            })[PaisaViewModel::class.java]
+            setContent { PaisaApp(vm) }
+        } catch (error: Throwable) {
+            PaisaApplication.writeCrashReport(this, error)
+            showCrashReport(savedCrash.takeIf { it.exists() }?.readText() ?: error.stackTraceToString())
+        }
+    }
+
+    private fun showCrashReport(report: String) {
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = androidx.compose.ui.graphics.Color(0xFF20C997),
+                background = androidx.compose.ui.graphics.Color(0xFF080C0A),
+                surface = androidx.compose.ui.graphics.Color(0xFF111916)
+            )) {
+                CrashReportScreen(report)
+            }
+        }
     }
 }
 
