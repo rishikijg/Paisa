@@ -84,7 +84,7 @@ abstract class PaisaDatabase : androidx.room.RoomDatabase() {
                 db.execSQL("ALTER TABLE recurring_rules ADD COLUMN intervalCount INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE recurring_rules ADD COLUMN nextDueAt INTEGER DEFAULT NULL")
                 db.execSQL("ALTER TABLE recurring_rules ADD COLUMN type TEXT NOT NULL DEFAULT 'EXPENSE'")
-                db.execSQL("CREATE TABLE IF NOT EXISTS planned_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, amountMinor INTEGER NOT NULL, currency TEXT NOT NULL, category TEXT NOT NULL, dueAt INTEGER NOT NULL, accountId INTEGER, note TEXT NOT NULL, completed INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS planned_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, amountMinor INTEGER NOT NULL, currency TEXT NOT NULL, category TEXT NOT NULL, dueAt INTEGER NOT NULL, accountId INTEGER DEFAULT NULL, note TEXT NOT NULL, completed INTEGER NOT NULL)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, emoji TEXT NOT NULL, parentId INTEGER, type TEXT NOT NULL, archived INTEGER NOT NULL)")
             }
         }
