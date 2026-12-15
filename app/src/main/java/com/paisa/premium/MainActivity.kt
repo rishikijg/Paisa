@@ -154,13 +154,15 @@ fun PaisaApp(vm: PaisaViewModel) {
                 NavigationBarItem(selected=page==1,onClick={page=1},icon={Icon(Icons.Default.ReceiptLong,null)},label={Text("Activity")})
                 NavigationBarItem(selected=page==2,onClick={page=2},icon={Icon(Icons.Default.EventRepeat,null)},label={Text("Plans")})
                 NavigationBarItem(selected=page==3,onClick={page=3},icon={Text("🏷️")},label={Text("Categories")})
+                NavigationBarItem(selected=page==4,onClick={page=4},icon={Text("📊")},label={Text("Insights")})
             } }
         ) { pad ->
             when(page) {
-                0 -> AccountsPage(accounts, tx, Modifier.padding(pad), onEditAccount = { editingAccount = it }, onArchiveAccount = { archivingAccount = it })
+                0 -> AccountsPage(accounts, tx, Modifier.padding(pad), onEditAccount = { editingAccount = it }, onArchiveAccount = { archivingAccount = it }, onOpenInsights = { page = 4 })
                 1 -> ActivityPage(tx, accounts, vm, onEdit = { editingTransaction = it }, snackbarHostState = snackbarHostState, modifier = Modifier.padding(pad))
                 2 -> ExpensePlansPage(rules, planned, accounts, { vm.addRule(it) }, { vm.updateRule(it) }, { vm.deleteRule(it) }, { vm.addPlannedExpense(it) }, { vm.updatePlannedExpense(it) }, { vm.deletePlannedExpense(it) }, Modifier.padding(pad))
-                else -> CategoriesPage(categories, { vm.addCategory(it) }, { vm.archiveCategory(it) }, Modifier.padding(pad))
+                3 -> CategoriesPage(categories, { vm.addCategory(it) }, { vm.archiveCategory(it) }, Modifier.padding(pad))
+                else -> InsightsPage(accounts, tx, categories, Modifier.padding(pad))
             }
         }
         if(addTx) TransactionDialog(accounts, categories, {addTx=false}) { a,t,v,c,cat,n -> vm.addTransaction(a,t,v,c,cat,n); addTx=false }
@@ -178,7 +180,7 @@ fun PaisaApp(vm: PaisaViewModel) {
 }
 
 @Composable
-fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier, onEditAccount: (AccountEntity) -> Unit = {}, onArchiveAccount: (AccountEntity) -> Unit = {}) {
+fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, modifier: Modifier = Modifier, onEditAccount: (AccountEntity) -> Unit = {}, onArchiveAccount: (AccountEntity) -> Unit = {}, onOpenInsights: () -> Unit = {}) {
     // Never add monetary amounts across currencies: keep every dashboard total currency-specific.
     val balancesByCurrency = accounts.groupBy { it.currency }.mapValues { (_, currencyAccounts) ->
         currencyAccounts.sumOf { account ->
@@ -225,7 +227,7 @@ fun AccountsPage(accounts: List<AccountEntity>, tx: List<TransactionEntity>, mod
                 Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                         Text("MONTHLY BUDGET", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("₹3,000", fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.primary)
+                        DashboardBudgetPreview(accounts, tx, onOpenInsights)
                     }
                 }
             }
