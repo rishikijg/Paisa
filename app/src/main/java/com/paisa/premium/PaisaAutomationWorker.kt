@@ -63,14 +63,15 @@ internal object AutomationSchedule {
 }
 
 class PaisaAutomationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    companion object { private val lock = Mutex() }
-    override suspend fun doWork(): Result = lock.withLock {
+    override suspend fun doWork(): Result = backupMutex.withLock {
         try {
             val db = PaisaDatabase.get(applicationContext)
+            recoverPendingRestore(applicationContext, db)
+            val prefs = applicationContext.getSharedPreferences(AUTOMATION_PREFS, Context.MODE_PRIVATE)
+            if (prefs.getBoolean("restoreHold", false)) return@withLock Result.success()
             val now = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()
             phase4ProcessDue(db, now, zone)
-            val prefs = applicationContext.getSharedPreferences(AUTOMATION_PREFS, Context.MODE_PRIVATE)
             if (notificationOptions.any { prefs.getBoolean(it.first, false) }) sendReminders(db, prefs, now, zone)
             Result.success()
         } catch (e: CancellationException) { throw e }

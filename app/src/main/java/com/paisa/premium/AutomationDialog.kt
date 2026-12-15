@@ -27,6 +27,7 @@ internal fun AutomationDialog(onDismiss: () -> Unit) {
     var hour by remember { mutableIntStateOf(prefs.getInt("dailyHour", 20).coerceIn(0, 23)) }
     var days by remember { mutableIntStateOf(prefs.getInt("leadDays", 3).coerceIn(0, 7)) }
     var showAmounts by remember { mutableStateOf(prefs.getBoolean("showAmounts", false)) }
+    var restoreHold by remember { mutableStateOf(prefs.getBoolean("restoreHold", false)) }
     fun allowed(): Boolean = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
     var permission by remember { mutableStateOf(allowed()) }
@@ -38,6 +39,15 @@ internal fun AutomationDialog(onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Automation & reminders") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Automatic entries are opt-in for each recurring schedule in Plans. Notifications are optional. Checks run approximately hourly, subject to Android battery restrictions.")
+            if (restoreHold) {
+                Text("Automation paused after restore. Review recurring schedules and past transactions before resuming. Previously enabled rules may catch up missed dates.", color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = {
+                    if (prefs.edit().putBoolean("restoreHold", false).commit()) {
+                        restoreHold = false
+                        status = "Automation resumed. Use Check now to run a check."
+                    } else status = "Unable to save automation preference."
+                }) { Text("Resume automation") }
+            }
             if (!permission) {
                 Text("Android notification permission is disabled.", color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = {

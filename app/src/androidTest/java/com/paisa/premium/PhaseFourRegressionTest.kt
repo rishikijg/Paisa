@@ -43,7 +43,7 @@ class PhaseFourRegressionTest {
             }
             repeat(2) {
                 val db = Room.databaseBuilder(context, PaisaDatabase::class.java, name)
-                    .addMigrations(PaisaDatabase.MIGRATION_1_2, PaisaDatabase.MIGRATION_2_3).build()
+                    .addMigrations(PaisaDatabase.MIGRATION_1_2, PaisaDatabase.MIGRATION_2_3, PaisaDatabase.MIGRATION_3_4).build()
                 try {
                     val dao = db.dao()
                     assertEquals(300000L, dao.accounts().first().single().openingBalanceMinor)
@@ -55,7 +55,7 @@ class PhaseFourRegressionTest {
                     assertEquals("Food", dao.categories().first().single().name)
                     assertEquals(0, phase4ProcessDue(db, millis("2026-12-15"), zone))
                     assertEquals(0, dao.occurrenceCount())
-                    assertEquals(3, db.openHelper.readableDatabase.version)
+                    assertEquals(4, db.openHelper.readableDatabase.version)
                 } finally { db.close() }
             }
         } finally { context.deleteDatabase(name) }
