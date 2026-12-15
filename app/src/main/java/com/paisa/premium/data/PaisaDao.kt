@@ -28,6 +28,16 @@ interface PaisaDao {
 
     @Query("SELECT * FROM recurring_rules ORDER BY id")
     fun rules(): Flow<List<RecurringRuleEntity>>
+    @Query("SELECT * FROM recurring_rules ORDER BY id")
+    suspend fun automationRules(): List<RecurringRuleEntity>
+    @Query("SELECT * FROM recurring_rules WHERE id = :id")
+    suspend fun ruleById(id: Long): RecurringRuleEntity?
+    @Query("SELECT * FROM accounts WHERE id = :id AND archived = 0")
+    suspend fun activeAccount(id: Long): AccountEntity?
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun claimOccurrence(occurrence: RecurringOccurrenceEntity): Long
+    @Query("SELECT COUNT(*) FROM recurring_occurrences")
+    suspend fun occurrenceCount(): Int
     @Query("SELECT COUNT(*) FROM recurring_rules")
     suspend fun ruleCount(): Int
     @Insert suspend fun addRule(rule: RecurringRuleEntity): Long

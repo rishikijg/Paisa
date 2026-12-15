@@ -23,7 +23,7 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class PhaseThreeRegressionTest {
-    @Test fun migrationFromVersion1AndReopenVersion2PreserveRecords() = runBlocking {
+    @Test fun migrationFromVersion1AndReopenVersion3PreserveRecords() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "paisa-migration-test-${UUID.randomUUID()}.db"
         val path = context.getDatabasePath(name)
@@ -41,7 +41,7 @@ class PhaseThreeRegressionTest {
             }
             repeat(2) {
                 val room = Room.databaseBuilder(context, PaisaDatabase::class.java, name)
-                    .addMigrations(PaisaDatabase.MIGRATION_1_2).build()
+                    .addMigrations(PaisaDatabase.MIGRATION_1_2, PaisaDatabase.MIGRATION_2_3).build()
                 try {
                     val dao = room.dao()
                     val account = dao.accounts().first().single()
@@ -62,7 +62,10 @@ class PhaseThreeRegressionTest {
                     assertNull(rule.accountId)
                     assertTrue(dao.plannedExpenses().first().isEmpty())
                     assertTrue(dao.categories().first().isEmpty())
-                    assertEquals(2, room.openHelper.readableDatabase.version)
+                    assertFalse(rule.autoPost)
+                    assertEquals(0, rule.anchorDay)
+                    assertEquals(0, dao.occurrenceCount())
+                    assertEquals(3, room.openHelper.readableDatabase.version)
                 } finally { room.close() }
             }
         } finally { context.deleteDatabase(name) }

@@ -40,7 +40,9 @@ data class RecurringRuleEntity(
     @ColumnInfo(defaultValue = "NULL") val accountId: Long? = null,
     @ColumnInfo(defaultValue = "1") val intervalCount: Int = 1,
     @ColumnInfo(defaultValue = "NULL") val nextDueAt: Long? = null,
-    @ColumnInfo(defaultValue = "'EXPENSE'") val type: String = "EXPENSE"
+    @ColumnInfo(defaultValue = "'EXPENSE'") val type: String = "EXPENSE",
+    @ColumnInfo(defaultValue = "0") val autoPost: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val anchorDay: Int = 0
 )
 
 @Entity(tableName = "planned_expenses")
@@ -66,9 +68,13 @@ data class CategoryEntity(
     val archived: Boolean = false
 )
 
+// A durable occurrence ledger survives transaction edits/deletes and worker retries.
+@Entity(tableName = "recurring_occurrences", primaryKeys = ["ruleId", "dueDay"])
+data class RecurringOccurrenceEntity(val ruleId: Long, val dueDay: Long)
+
 @androidx.room.Database(
-    entities = [AccountEntity::class, TransactionEntity::class, RecurringRuleEntity::class, PlannedExpenseEntity::class, CategoryEntity::class],
-    version = 2,
+    entities = [AccountEntity::class, TransactionEntity::class, RecurringRuleEntity::class, PlannedExpenseEntity::class, CategoryEntity::class, RecurringOccurrenceEntity::class],
+    version = 3,
     exportSchema = true
 )
 abstract class PaisaDatabase : androidx.room.RoomDatabase() {
@@ -88,11 +94,18 @@ abstract class PaisaDatabase : androidx.room.RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, emoji TEXT NOT NULL, parentId INTEGER, type TEXT NOT NULL, archived INTEGER NOT NULL)")
             }
         }
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN autoPost INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE recurring_rules ADD COLUMN anchorDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS recurring_occurrences (ruleId INTEGER NOT NULL, dueDay INTEGER NOT NULL, PRIMARY KEY(ruleId, dueDay))")
+            }
+        }
         fun get(context: android.content.Context): PaisaDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: androidx.room.Room.databaseBuilder(
                     context.applicationContext, PaisaDatabase::class.java, "paisa.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
