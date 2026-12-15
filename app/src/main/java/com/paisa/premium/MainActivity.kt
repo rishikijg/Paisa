@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +29,9 @@ import com.paisa.premium.data.*
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.room.withTransaction
+import java.time.LocalDate
+import java.time.ZoneId
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,16 +41,18 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val dao = PaisaDatabase.get(this).dao()
+        val db = PaisaDatabase.get(this)
+        AutomationSchedule.start(applicationContext)
         val vm = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(c: Class<T>): T = PaisaViewModel(dao) as T
+            override fun <T : ViewModel> create(c: Class<T>): T = PaisaViewModel(db) as T
         })[PaisaViewModel::class.java]
         setContent { PaisaApp(vm) }
     }
 }
 
-class PaisaViewModel(private val dao: PaisaDao) : ViewModel() {
+class PaisaViewModel(private val db: PaisaDatabase) : ViewModel() {
+    private val dao = db.dao()
     val accounts = dao.accounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val transactions = dao.transactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val rules = dao.rules().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -86,8 +92,29 @@ class PaisaViewModel(private val dao: PaisaDao) : ViewModel() {
     fun undoDelete(transaction: TransactionEntity) = viewModelScope.launch { dao.restoreTransaction(transaction) }
     fun updateAccount(account: AccountEntity) = viewModelScope.launch { dao.updateAccount(account) }
     fun archiveAccount(id: Long) = viewModelScope.launch { dao.archiveAccount(id) }
-    fun addRule(rule: RecurringRuleEntity) = viewModelScope.launch { dao.addRule(rule) }
-    fun updateRule(rule: RecurringRuleEntity) = viewModelScope.launch { dao.updateRule(rule) }
+    fun addRule(rule: RecurringRuleEntity) = viewModelScope.launch {
+        val zone = ZoneId.systemDefault()
+        dao.addRule(phase4PrepareEdit(rule, null, null, LocalDate.now(zone), zone))
+    }
+    fun updateRule(rule: RecurringRuleEntity, original: RecurringRuleEntity) = viewModelScope.launch {
+        db.withTransaction {
+            val current = dao.ruleById(rule.id) ?: return@withTransaction
+            val zone = ZoneId.systemDefault()
+            dao.updateRule(phase4PrepareEdit(rule, original, current, LocalDate.now(zone), zone))
+        }
+    }
+    fun advanceReminder(original: RecurringRuleEntity) = viewModelScope.launch {
+        db.withTransaction {
+            val current = dao.ruleById(original.id) ?: return@withTransaction
+            val due = current.nextDueAt ?: return@withTransaction
+            if (current.autoPost || !current.enabled || due != original.nextDueAt) return@withTransaction
+            val zone = ZoneId.systemDefault()
+            val date = phase4Date(due, zone)
+            val anchor = current.anchorDay.takeIf { it in 1..31 } ?: date.dayOfMonth
+            val next = phase4Advance(date, current.cadence, current.intervalCount, anchor) ?: return@withTransaction
+            dao.updateRule(current.copy(nextDueAt = phase4Millis(next, zone), anchorDay = anchor))
+        }
+    }
     fun deleteRule(id: Long) = viewModelScope.launch { dao.deleteRule(id) }
     fun addPlannedExpense(expense: PlannedExpenseEntity) = viewModelScope.launch { dao.addPlannedExpense(expense) }
     fun updatePlannedExpense(expense: PlannedExpenseEntity) = viewModelScope.launch { dao.updatePlannedExpense(expense) }
@@ -119,6 +146,7 @@ fun PaisaApp(vm: PaisaViewModel) {
     var addAcc by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var showTransfer by remember { mutableStateOf(false) }
+    var showAutomation by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var archivingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -146,7 +174,7 @@ fun PaisaApp(vm: PaisaViewModel) {
                     Text("PAISA", fontWeight=FontWeight.ExtraBold, letterSpacing=2.sp)
                     Text("YOUR MONEY, IN CONTROL", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                 } },
-                actions = { TextButton(onClick = { showTransfer = true }) { Text("⇄ Transfer") }; IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account", tint=MaterialTheme.colorScheme.primary) } }
+                actions = { IconButton(onClick = { showAutomation = true }) { Icon(Icons.Default.Notifications, "Automation & reminders") }; TextButton(onClick = { showTransfer = true }) { Text("⇄ Transfer") }; IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account", tint=MaterialTheme.colorScheme.primary) } }
             ) },
             floatingActionButton = { FloatingActionButton(onClick={addTx=true}) { Icon(Icons.Default.Add, "Add transaction") } },
             bottomBar = { NavigationBar {
@@ -160,7 +188,7 @@ fun PaisaApp(vm: PaisaViewModel) {
             when(page) {
                 0 -> AccountsPage(accounts, tx, Modifier.padding(pad), onEditAccount = { editingAccount = it }, onArchiveAccount = { archivingAccount = it }, onOpenInsights = { page = 4 })
                 1 -> ActivityPage(tx, accounts, vm, onEdit = { editingTransaction = it }, snackbarHostState = snackbarHostState, modifier = Modifier.padding(pad))
-                2 -> ExpensePlansPage(rules, planned, accounts, { vm.addRule(it) }, { vm.updateRule(it) }, { vm.deleteRule(it) }, { vm.addPlannedExpense(it) }, { vm.updatePlannedExpense(it) }, { vm.deletePlannedExpense(it) }, Modifier.padding(pad))
+                2 -> ExpensePlansPage(rules, planned, accounts, { vm.addRule(it) }, { value, original -> vm.updateRule(value, original) }, { vm.deleteRule(it) }, { vm.addPlannedExpense(it) }, { vm.updatePlannedExpense(it) }, { vm.deletePlannedExpense(it) }, Modifier.padding(pad), onAdvanceReminder = { vm.advanceReminder(it) })
                 3 -> CategoriesPage(categories, { vm.addCategory(it) }, { vm.archiveCategory(it) }, Modifier.padding(pad))
                 else -> InsightsPage(accounts, tx, categories, Modifier.padding(pad))
             }
@@ -173,6 +201,7 @@ fun PaisaApp(vm: PaisaViewModel) {
                 editingTransaction = null
             }
         }
+        if (showAutomation) AutomationDialog { showAutomation = false }
         if (showTransfer) TransferDialog(accounts, onDismiss = { showTransfer = false }) { from, to, amount, note -> vm.transfer(from, to, amount, note); showTransfer = false }
         editingAccount?.let { account -> EditAccountDialog(account, { editingAccount = null }) { updated -> vm.updateAccount(updated); editingAccount = null } }
         archivingAccount?.let { account -> AlertDialog(onDismissRequest = { archivingAccount = null }, title = { Text("Archive account?") }, text = { Text("This hides " + account.name + " from active accounts. Transactions and balance history remain saved.") }, confirmButton = { TextButton(onClick = { vm.archiveAccount(account.id); archivingAccount = null }) { Text("Archive") } }, dismissButton = { TextButton(onClick = { archivingAccount = null }) { Text("Cancel") } }) }

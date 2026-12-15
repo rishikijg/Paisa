@@ -1,6 +1,8 @@
 package com.paisa.premium
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,9 +71,9 @@ fun CategoriesPage(categories: List<CategoryEntity>, onAdd: (CategoryEntity) -> 
 @Composable
 fun ExpensePlansPage(
     rules: List<RecurringRuleEntity>, plans: List<PlannedExpenseEntity>, accounts: List<AccountEntity>,
-    onAddRule: (RecurringRuleEntity) -> Unit, onUpdateRule: (RecurringRuleEntity) -> Unit, onDeleteRule: (Long) -> Unit,
+    onAddRule: (RecurringRuleEntity) -> Unit, onUpdateRule: (RecurringRuleEntity, RecurringRuleEntity) -> Unit, onDeleteRule: (Long) -> Unit,
     onAddPlan: (PlannedExpenseEntity) -> Unit, onUpdatePlan: (PlannedExpenseEntity) -> Unit, onDeletePlan: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, onAdvanceReminder: (RecurringRuleEntity) -> Unit = {}
 ) {
     var ruleEdit by remember { mutableStateOf<RecurringRuleEntity?>(null) }
     var showRule by remember { mutableStateOf(false) }
@@ -82,7 +84,7 @@ fun ExpensePlansPage(
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Your plans", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Recurring schedules and one-time planned expenses. These are reminders; no automatic deductions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Recurring schedules and one-time planned expenses. Reminders by default. Enable automatic recording only for fixed amounts; no real bank payments are made.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { ruleEdit = null; showRule = true }) { Text("Add recurring") }
                 OutlinedButton(onClick = { planEdit = null; showPlan = true }) { Text("Plan expense") }
@@ -95,9 +97,12 @@ fun ExpensePlansPage(
                     Text(r.title, fontWeight = FontWeight.SemiBold)
                     Text(r.category + " · every " + r.intervalCount + " " + r.cadence.lowercase(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (r.amountMinor > 0) Text(formatMoney(r.amountMinor, r.currency), fontWeight = FontWeight.Bold)
+                    Text(if (r.autoPost) "Automatic recording" else "Reminder only", color = MaterialTheme.colorScheme.primary)
+                    r.nextDueAt?.let { Text("Next: " + SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))) }
                     if (r.details.isNotBlank()) Text(r.details)
+                    if (!r.autoPost && r.enabled && r.nextDueAt != null) TextButton(onClick = { onAdvanceReminder(r) }) { Text("Mark occurrence handled") }
                     Row {
-                        TextButton(onClick = { onUpdateRule(r.copy(enabled = !r.enabled)) }) { Text(if (r.enabled) "Pause" else "Resume") }
+                        TextButton(onClick = { onUpdateRule(r.copy(enabled = !r.enabled), r) }) { Text(if (r.enabled) "Pause" else "Resume") }
                         TextButton(onClick = { ruleEdit = r; showRule = true }) { Text("Edit") }
                         TextButton(onClick = { pendingRuleDelete = r }) { Text("Delete") }
                     }
@@ -123,7 +128,7 @@ fun ExpensePlansPage(
         if (plans.isEmpty()) item { Text("No planned expenses yet.") }
     }
     if (showRule) RuleDialog(ruleEdit, accounts, { showRule = false }) { value ->
-        if (ruleEdit == null) onAddRule(value) else onUpdateRule(value)
+        if (ruleEdit == null) onAddRule(value) else onUpdateRule(value, ruleEdit!!)
         showRule = false
     }
     if (showPlan) PlannedDialog(planEdit, accounts, { showPlan = false }) { value ->
@@ -149,19 +154,22 @@ fun ExpensePlansPage(
 private fun RuleDialog(existing: RecurringRuleEntity?, accounts: List<AccountEntity>, onDismiss: () -> Unit, onSave: (RecurringRuleEntity) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "Other") }
-    var amount by remember(existing?.id) { mutableStateOf(existing?.let { (it.amountMinor / 100.0).toString() } ?: "") }
+    var amount by remember(existing?.id) { mutableStateOf(existing?.let { java.math.BigDecimal.valueOf(it.amountMinor, 2).toPlainString() } ?: "") }
     var cadence by remember(existing?.id) { mutableStateOf(existing?.cadence ?: "Monthly") }
     var interval by remember(existing?.id) { mutableStateOf((existing?.intervalCount ?: 1).toString()) }
     var dueDate by remember(existing?.id) { mutableStateOf(existing?.nextDueAt?.let { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it)) } ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) }
     var details by remember(existing?.id) { mutableStateOf(existing?.details ?: "") }
     var accountId by remember(existing?.id) { mutableStateOf(existing?.accountId ?: accounts.firstOrNull()?.id) }
     var type by remember(existing?.id) { mutableStateOf(existing?.type ?: "EXPENSE") }
+    var autoPost by remember(existing?.id) { mutableStateOf(existing?.autoPost ?: false) }
     var freqOpen by remember { mutableStateOf(false) }
     var accountOpen by remember { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
-    val parsedDueDate = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(dueDate)?.time }.getOrNull()
+    val parsedDueDate = runCatching { phase4Millis(java.time.LocalDate.parse(dueDate), java.time.ZoneId.systemDefault()) }.getOrNull()
+    val fixedAmount = phase3Amount(amount)
+    val validAuto = account != null && fixedAmount != null && fixedAmount in 1..1_000_000_000_000L
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "New recurring schedule" else "Edit schedule") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(title, { title = it }, label = { Text("Name") })
             OutlinedTextField(category, { category = it }, label = { Text("Category") })
             OutlinedTextField(amount, { amount = it }, label = { Text("Expected amount (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -180,10 +188,13 @@ private fun RuleDialog(existing: RecurringRuleEntity?, accounts: List<AccountEnt
                 FilterChip(type == "INCOME", { type = "INCOME" }, label = { Text("Income") })
             }
             OutlinedTextField(details, { details = it }, label = { Text("Notes") })
+            Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = autoPost, onCheckedChange = { autoPost = it }); Text("Automatically record fixed amount") }
+            if (autoPost) Text("Paisa records due entries locally. No bank payment is made. Earlier dates are skipped when enabling or resuming; review past entries before choosing a date.", style = MaterialTheme.typography.bodySmall)
+            if (autoPost && !validAuto) Text("Choose an active account and a valid fixed amount.", color = MaterialTheme.colorScheme.error)
         }
     }, confirmButton = {
-        TextButton(enabled = title.isNotBlank() && parsedDueDate != null && (amount.isBlank() || (amount.toDoubleOrNull() ?: -1.0) >= 0), onClick = {
-            onSave(RecurringRuleEntity(id = existing?.id ?: 0, title = title.trim(), cadence = cadence, category = category.ifBlank { "Other" }, details = details, enabled = existing?.enabled ?: true, amountMinor = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong(), currency = account?.currency ?: existing?.currency ?: "INR", accountId = accountId, intervalCount = (interval.toIntOrNull() ?: 1).coerceAtLeast(1), nextDueAt = parsedDueDate, type = type))
+        TextButton(enabled = title.isNotBlank() && parsedDueDate != null && (amount.isBlank() || fixedAmount != null) && (!autoPost || validAuto), onClick = {
+            onSave(RecurringRuleEntity(id = existing?.id ?: 0, title = title.trim(), cadence = cadence, category = category.ifBlank { "Other" }, details = details, enabled = existing?.enabled ?: true, amountMinor = fixedAmount ?: 0L, currency = account?.currency ?: existing?.currency ?: "INR", accountId = accountId, intervalCount = (interval.toIntOrNull() ?: 1).coerceIn(1, 99), nextDueAt = parsedDueDate, type = type, autoPost = autoPost, anchorDay = existing?.anchorDay ?: 0))
         }) { Text("Save") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
