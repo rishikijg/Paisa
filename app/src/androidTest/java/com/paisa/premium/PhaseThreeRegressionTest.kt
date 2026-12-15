@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.paisa.premium.data.PaisaDatabase
 import com.paisa.premium.data.TransactionEntity
@@ -23,7 +25,7 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class PhaseThreeRegressionTest {
-    @Test fun migrationFromVersion1AndReopenVersion3PreserveRecords() = runBlocking {
+    @Test fun migrationFromVersion1AndReopenVersion4PreserveRecords() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "paisa-migration-test-${UUID.randomUUID()}.db"
         val path = context.getDatabasePath(name)
@@ -41,7 +43,7 @@ class PhaseThreeRegressionTest {
             }
             repeat(2) {
                 val room = Room.databaseBuilder(context, PaisaDatabase::class.java, name)
-                    .addMigrations(PaisaDatabase.MIGRATION_1_2, PaisaDatabase.MIGRATION_2_3).build()
+                    .addMigrations(PaisaDatabase.MIGRATION_1_2, PaisaDatabase.MIGRATION_2_3, PaisaDatabase.MIGRATION_3_4).build()
                 try {
                     val dao = room.dao()
                     val account = dao.accounts().first().single()
@@ -65,7 +67,7 @@ class PhaseThreeRegressionTest {
                     assertFalse(rule.autoPost)
                     assertEquals(0, rule.anchorDay)
                     assertEquals(0, dao.occurrenceCount())
-                    assertEquals(3, room.openHelper.readableDatabase.version)
+                    assertEquals(4, room.openHelper.readableDatabase.version)
                 } finally { room.close() }
             }
         } finally { context.deleteDatabase(name) }
@@ -129,10 +131,15 @@ class PaisaStartupSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun startupAndInsightsNavigation() {
+        compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithText("TOTAL BALANCE BY CURRENCY").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("TOTAL BALANCE BY CURRENCY").assertIsDisplayed()
         compose.onNodeWithText("Insights").performClick()
         compose.onNodeWithText("Monthly cash flow").assertIsDisplayed()
         compose.onNodeWithText("Accounts").performClick()
         compose.onNodeWithText("TOTAL BALANCE BY CURRENCY").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Backup & restore").performClick()
+        compose.onNodeWithText("Create encrypted backup").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
     }
 }

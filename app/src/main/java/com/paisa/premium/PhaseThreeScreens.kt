@@ -39,8 +39,10 @@ internal data class SavingsGoal(val id: String, val title: String, val currency:
 internal data class InsightSettings(val budgets: List<BudgetLimit>, val goals: List<SavingsGoal>)
 private val initialInsights = InsightSettings(listOf(BudgetLimit("INR", null, 300000)), emptyList())
 
-internal fun readInsights(prefs: SharedPreferences): InsightSettings {
-    val raw = prefs.getString("settings", null) ?: return initialInsights
+internal fun readInsights(prefs: SharedPreferences): InsightSettings = decodeInsights(prefs.getString("settings", null))
+
+internal fun decodeInsights(raw: String?): InsightSettings {
+    if (raw == null) return initialInsights
     val root = JSONObject(raw)
     require(root.optInt("version", 1) == 1)
     val budgets = root.getJSONArray("budgets")

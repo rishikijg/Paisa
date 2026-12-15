@@ -72,9 +72,13 @@ data class CategoryEntity(
 @Entity(tableName = "recurring_occurrences", primaryKeys = ["ruleId", "dueDay"])
 data class RecurringOccurrenceEntity(val ruleId: Long, val dueDay: Long)
 
+// Durable restore journal: preferences are replayed after the database commit.
+@Entity(tableName = "backup_metadata")
+data class BackupMetadataEntity(@PrimaryKey val name: String, val value: String)
+
 @androidx.room.Database(
-    entities = [AccountEntity::class, TransactionEntity::class, RecurringRuleEntity::class, PlannedExpenseEntity::class, CategoryEntity::class, RecurringOccurrenceEntity::class],
-    version = 3,
+    entities = [AccountEntity::class, TransactionEntity::class, RecurringRuleEntity::class, PlannedExpenseEntity::class, CategoryEntity::class, RecurringOccurrenceEntity::class, BackupMetadataEntity::class],
+    version = 4,
     exportSchema = true
 )
 abstract class PaisaDatabase : androidx.room.RoomDatabase() {
@@ -101,11 +105,16 @@ abstract class PaisaDatabase : androidx.room.RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS recurring_occurrences (ruleId INTEGER NOT NULL, dueDay INTEGER NOT NULL, PRIMARY KEY(ruleId, dueDay))")
             }
         }
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS backup_metadata (name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(name))")
+            }
+        }
         fun get(context: android.content.Context): PaisaDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: androidx.room.Room.databaseBuilder(
                     context.applicationContext, PaisaDatabase::class.java, "paisa.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }

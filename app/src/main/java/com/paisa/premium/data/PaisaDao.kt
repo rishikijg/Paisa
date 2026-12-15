@@ -5,6 +5,26 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PaisaDao {
+    @Query("SELECT * FROM accounts ORDER BY id") suspend fun backupAccounts(): List<AccountEntity>
+    @Query("SELECT * FROM categories ORDER BY id") suspend fun backupCategories(): List<CategoryEntity>
+    @Query("SELECT * FROM transactions ORDER BY id") suspend fun backupTransactions(): List<TransactionEntity>
+    @Query("SELECT * FROM planned_expenses ORDER BY id") suspend fun backupPlans(): List<PlannedExpenseEntity>
+    @Query("SELECT * FROM recurring_occurrences ORDER BY ruleId, dueDay") suspend fun backupOccurrences(): List<RecurringOccurrenceEntity>
+    @Query("SELECT value FROM backup_metadata WHERE name = :name") suspend fun backupMetadata(name: String): String?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putBackupMetadata(value: BackupMetadataEntity)
+    @Query("DELETE FROM backup_metadata WHERE name = :name") suspend fun deleteBackupMetadata(name: String)
+    @Query("DELETE FROM accounts") suspend fun clearAccounts()
+    @Query("DELETE FROM transactions") suspend fun clearTransactions()
+    @Query("DELETE FROM recurring_rules") suspend fun clearRules()
+    @Query("DELETE FROM planned_expenses") suspend fun clearPlans()
+    @Query("DELETE FROM categories") suspend fun clearCategories()
+    @Query("DELETE FROM recurring_occurrences") suspend fun clearOccurrences()
+    @Insert suspend fun restoreOccurrences(values: List<RecurringOccurrenceEntity>)
+    @Insert suspend fun restoreAccounts(values: List<AccountEntity>)
+    @Insert suspend fun restoreRules(values: List<RecurringRuleEntity>)
+    @Insert suspend fun restorePlans(values: List<PlannedExpenseEntity>)
+    @Insert suspend fun restoreCategories(values: List<CategoryEntity>)
+
     @Query("SELECT * FROM accounts WHERE archived = 0 ORDER BY id")
     fun accounts(): Flow<List<AccountEntity>>
     @Query("SELECT COUNT(*) FROM accounts")

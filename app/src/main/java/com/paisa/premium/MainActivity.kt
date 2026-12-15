@@ -25,6 +25,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
+import androidx.compose.material.icons.filled.MoreVert
 import com.paisa.premium.data.*
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -42,12 +48,31 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val db = PaisaDatabase.get(this)
-        AutomationSchedule.start(applicationContext)
-        val vm = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(c: Class<T>): T = PaisaViewModel(db) as T
-        })[PaisaViewModel::class.java]
-        setContent { PaisaApp(vm) }
+        setContent { MaterialTheme { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } } }
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    backupMutex.withLock { recoverPendingRestore(applicationContext, db) }
+                }
+                val vm = ViewModelProvider(this@MainActivity, object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(c: Class<T>): T = PaisaViewModel(db) as T
+                })[PaisaViewModel::class.java]
+                AutomationSchedule.start(applicationContext)
+                runCatching { LocalBackupSchedule.apply(applicationContext) }
+                setContent { PaisaApp(vm, onRestored = { recreate() }) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                setContent {
+                    MaterialTheme {
+                        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                            Text("Paisa could not finish recovery. Your database has not been cleared.")
+                            Button(onClick = { recreate() }) { Text("Retry recovery") }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -61,11 +86,14 @@ class PaisaViewModel(private val db: PaisaDatabase) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            if (dao.accountCount() == 0) {
+            db.withTransaction {
+            if (dao.backupMetadata(INITIALIZED) != null) return@withTransaction
+            val fresh = dao.accountCount() == 0 && dao.backupTransactions().isEmpty() && dao.ruleCount() == 0
+            if (fresh) {
                 dao.addAccount(AccountEntity(name = "Pocket Money", emoji = "💵", openingBalanceMinor = 300000))
                 dao.addAccount(AccountEntity(name = "Side Income", emoji = "💻", openingBalanceMinor = 0))
             }
-            if (dao.ruleCount() == 0) {
+            if (fresh) {
                 listOf(
                     RecurringRuleEntity(title="Dinner outside — 1st Sunday", cadence="Monthly", category="🍽️ Food", details="Variable amount; enter actual spend."),
                     RecurringRuleEntity(title="Dinner outside — 3rd Sunday", cadence="Monthly", category="🍽️ Food", details="Variable amount; enter actual spend."),
@@ -74,6 +102,8 @@ class PaisaViewModel(private val db: PaisaDatabase) : ViewModel() {
                     RecurringRuleEntity(title="Return to hostel — 2nd Sunday", cadence="Monthly", category="🚆 Travel", details="Evening return; enter actual fare."),
                     RecurringRuleEntity(title="Return to hostel — 4th Sunday", cadence="Monthly", category="🚆 Travel", details="Evening return; enter actual fare.")
                 ).forEach { dao.addRule(it) }
+            }
+            dao.putBackupMetadata(BackupMetadataEntity(INITIALIZED, "1"))
             }
         }
     }
@@ -135,7 +165,7 @@ class PaisaViewModel(private val db: PaisaDatabase) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PaisaApp(vm: PaisaViewModel) {
+fun PaisaApp(vm: PaisaViewModel, onRestored: () -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     val tx by vm.transactions.collectAsState()
     val rules by vm.rules.collectAsState()
@@ -147,6 +177,8 @@ fun PaisaApp(vm: PaisaViewModel) {
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var showTransfer by remember { mutableStateOf(false) }
     var showAutomation by remember { mutableStateOf(false) }
+    var showBackup by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var archivingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -174,7 +206,13 @@ fun PaisaApp(vm: PaisaViewModel) {
                     Text("PAISA", fontWeight=FontWeight.ExtraBold, letterSpacing=2.sp)
                     Text("YOUR MONEY, IN CONTROL", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                 } },
-                actions = { IconButton(onClick = { showAutomation = true }) { Icon(Icons.Default.Notifications, "Automation & reminders") }; TextButton(onClick = { showTransfer = true }) { Text("⇄ Transfer") }; IconButton(onClick={addAcc=true}) { Icon(Icons.Default.AccountBalanceWallet, "Add account", tint=MaterialTheme.colorScheme.primary) } }
+                actions = { IconButton(onClick = { showAutomation = true }) { Icon(Icons.Default.Notifications, "Automation & reminders") }; TextButton(onClick = { showTransfer = true }) { Text("⇄ Transfer") }; Box {
+                    IconButton(onClick = { showMore = true }) { Icon(Icons.Default.MoreVert, "More options") }
+                    DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                        DropdownMenuItem(text = { Text("Add account") }, onClick = { showMore = false; addAcc = true })
+                        DropdownMenuItem(text = { Text("Backup & restore") }, onClick = { showMore = false; showBackup = true })
+                    }
+                } }
             ) },
             floatingActionButton = { FloatingActionButton(onClick={addTx=true}) { Icon(Icons.Default.Add, "Add transaction") } },
             bottomBar = { NavigationBar {
@@ -202,6 +240,7 @@ fun PaisaApp(vm: PaisaViewModel) {
             }
         }
         if (showAutomation) AutomationDialog { showAutomation = false }
+        if (showBackup) BackupDialog(onDismiss = { showBackup = false }, onRestored = onRestored)
         if (showTransfer) TransferDialog(accounts, onDismiss = { showTransfer = false }) { from, to, amount, note -> vm.transfer(from, to, amount, note); showTransfer = false }
         editingAccount?.let { account -> EditAccountDialog(account, { editingAccount = null }) { updated -> vm.updateAccount(updated); editingAccount = null } }
         archivingAccount?.let { account -> AlertDialog(onDismissRequest = { archivingAccount = null }, title = { Text("Archive account?") }, text = { Text("This hides " + account.name + " from active accounts. Transactions and balance history remain saved.") }, confirmButton = { TextButton(onClick = { vm.archiveAccount(account.id); archivingAccount = null }) { Text("Archive") } }, dismissButton = { TextButton(onClick = { archivingAccount = null }) { Text("Cancel") } }) }
